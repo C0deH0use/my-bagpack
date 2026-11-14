@@ -93,3 +93,16 @@ body {
     box-shadow: none !important;
   }
 }
+
+/* Ukrywanie paska przewijania (np. karuzele kategorii) z zachowaniem przewijania */
+.no-scrollbar,
+.scrollbar-none {
+  -ms-overflow-style: none; /* IE i Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+

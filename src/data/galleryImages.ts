@@ -72,6 +72,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'kurtka_narciarska_ania', name: 'Kurtka narciarska dziewczęca (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/kurtka_narciarska_ania.jpg' },
   { id: 'rekawiczki_narciarskie_marek', name: 'Rękawice narciarskie męskie (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_narciarskie_marek.jpg' },
   { id: 'rekawiczki_narciarskie_ania', name: 'Rękawiczki narciarskie dziecięce (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_narciarskie_ania.jpg' },
+  { id: 'rekawiczki_rowerowe', name: 'Rękawiczki rowerowe (bez palców)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_rowerowe.jpg' },
   { id: 'softshell_koralowy', name: 'Kurtka Softshell (koralowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_koralowy.jpg' },
   { id: 'softshell_turkusowy', name: 'Kurtka Softshell (turkusowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_turkusowy.jpg' },
   { id: 'softshell_grafitowy', name: 'Kurtka Softshell męska (grafitowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_grafitowy.jpg' },

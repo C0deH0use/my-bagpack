@@ -295,13 +295,20 @@ export function ItemModal({ open, editingItem, defaultCategoryId, defaultPersonI
                 </div>
 
                 {/* Filtry kategorii */}
-                <div className="flex gap-1 overflow-x-auto pb-1 text-[11px] no-scrollbar">
+                <div
+                  className="flex gap-1.5 overflow-x-auto py-1 px-0.5 text-[11px] no-scrollbar scroll-smooth"
+                  onWheel={(e) => {
+                    if (e.deltaY !== 0) {
+                      e.currentTarget.scrollLeft += e.deltaY;
+                    }
+                  }}
+                >
                   {galleryCategories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => setGalleryCategory(cat)}
-                      className={`px-2.5 py-1 rounded-lg shrink-0 font-medium transition cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg shrink-0 font-medium transition cursor-pointer select-none ${
                         galleryCategory === cat
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'

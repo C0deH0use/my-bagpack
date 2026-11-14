@@ -92,6 +92,10 @@ PROMPTS = [
         "filename": "pomadka.jpg",
         "prompt": "A moisturizing cosmetic lip balm stick for kids standing upright with its cap placed neatly beside it, in a charming 2D cartoon cel-shaded animation series style. The twist-up tube reveals the smooth, slanted tip of glossy peach-honey colored lip balm. Pastel coral and mint container. Clean bold dark ink outlines, smooth cel-shading with soft highlights, centered on pure solid flat white background (#ffffff) with soft drop shadow underneath. No text, no watermark."
     },
+    {
+        "filename": "rekawiczki_rowerowe.jpg",
+        "prompt": "A pair of modern fingerless cycling gloves (sportowe rękawiczki rowerowe bez palców) resting side by side at a dynamic 3/4 perspective angle, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: Fingerless cut with neat reinforced finger openings and small pull-off loops between fingers. Sporty design: Breathable athletic stretch Lycra mesh on the upper back in energetic electric blue and dark charcoal grey, with subtle neon lime-green accent stripes. Adjustable Velcro wrist strap with a small textured pull tab. One glove is slightly tilted to reveal the palm side with ergonomic shock-absorbing gel padding cushions and non-slip silicone grip patterns. Bold clean dark ink outlines, smooth flat cel-shading, vibrant colors with crisp highlights. Centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty gloves: No human hands, no person, no text, no watermark."
+    },
 
     # Grupa D: Ubrania i Akcesoria dla Ani
     {

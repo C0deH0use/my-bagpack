@@ -92,7 +92,14 @@ export function ViewFilterBar({
     <div className="mb-6 space-y-3 no-print">
       {/* W trybie katalogu: pasek wyboru kategorii w bazie */}
       {isCatalog && onCatalogCategoryChange && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto py-1 -mx-1 px-1 scrollbar-none scroll-smooth"
+          onWheel={(e) => {
+            if (e.deltaY !== 0) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+        >
           <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
             Kategoria:
           </span>
