@@ -96,6 +96,22 @@ PROMPTS = [
         "filename": "rekawiczki_rowerowe.jpg",
         "prompt": "A pair of modern fingerless cycling gloves (sportowe rękawiczki rowerowe bez palców) resting side by side at a dynamic 3/4 perspective angle, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: Fingerless cut with neat reinforced finger openings and small pull-off loops between fingers. Sporty design: Breathable athletic stretch Lycra mesh on the upper back in energetic electric blue and dark charcoal grey, with subtle neon lime-green accent stripes. Adjustable Velcro wrist strap with a small textured pull tab. One glove is slightly tilted to reveal the palm side with ergonomic shock-absorbing gel padding cushions and non-slip silicone grip patterns. Bold clean dark ink outlines, smooth flat cel-shading, vibrant colors with crisp highlights. Centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty gloves: No human hands, no person, no text, no watermark."
     },
+    {
+        "filename": "bluza_marek.jpg",
+        "prompt": "A stylish men's casual pullover crewneck sweatshirt laid out neatly in a clean front-facing flat-lay view with slight 3D volume, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: classic crewneck round ribbed neckline with V-stitch detail, NO hood, NO zipper, raglan sleeves, ribbed cuffs and hem. Color: rich forest pine green body with dark olive-charcoal raglan sleeves and double horizontal cream-white athletic stripes across the chest. Bold clean dark ink outlines, smooth flat cel-shading, centered on pure solid flat white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty garment, no text, no watermark."
+    },
+    {
+        "filename": "bluza_aga.jpg",
+        "prompt": "A cozy women's casual pullover crewneck sweatshirt laid out neatly in a clean front-facing flat-lay view with gentle 3D volume, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: relaxed silhouette, round ribbed neckline, dropped shoulders, wide ribbed cuffs and hem, NO hood, NO zipper. Color: warm dusty rose cotton fleece with contrasting cream-oatmeal ribbed trim and a tiny embroidered cream botanical leaf motif on the left chest. Bold clean dark ink outlines, smooth flat cel-shading, centered on pure solid flat white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty garment, no text, no watermark."
+    },
+    {
+        "filename": "bluza_ania.jpg",
+        "prompt": "A cheerful girl's casual pullover crewneck sweatshirt laid out neatly in a clean front-facing flat-lay view with gentle 3D volume, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: classic kids' crewneck sweatshirt with round ribbed collar, cuffs, and hem, NO hood, NO zipper. Color: playful pastel color-block with sky-mint turquoise body, lilac-lavender sleeves, sunny butter-yellow ribbed trim, and a cute embroidered smiling golden star with tiny pastel rainbow patch on the chest. Bold clean dark ink outlines, smooth flat cel-shading, centered on pure solid flat white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty garment, no text, no watermark."
+    },
+    {
+        "filename": "bluza_tymek.jpg",
+        "prompt": "An adorable baby/toddler casual pullover crewneck sweatshirt laid out neatly in a clean front-facing flat-lay view with gentle 3D volume, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: classic soft baby crewneck sweatshirt with round ribbed collar, cuffs, and bottom hem, plus two tiny round wooden buttons on the left shoulder seam, NO hood, NO zipper. Color: warm honey-amber mustard yellow body with soft pastel sky-blue sleeves, cream ribbed trim, and a cute embroidered smiling baby bear cub face patch on the chest. Bold clean dark ink outlines, smooth flat cel-shading, centered on pure solid flat white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty garment, no baby, no text, no watermark."
+    },
 
     # Grupa D: Ubrania i Akcesoria dla Ani
     {
