@@ -54,6 +54,10 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   // ——— 🧥 Kurtki & Swetry & Odzież codzienna ———
   { id: 'buty_trekkingowe', name: 'Buty trekkingowe górskie', category: 'Odzież & Przeciwdeszczowe', url: '/items/buty_trekkingowe.jpg' },
   { id: 'buty_zimowe', name: 'Buty zimowe (trapery z nubuku)', category: 'Odzież & Przeciwdeszczowe', url: '/items/buty_zimowe.jpg' },
+  { id: 'buty_eleganckie', name: 'Buty eleganckie męskie (oxfordy)', category: 'Odzież & Przeciwdeszczowe', url: '/items/buty_eleganckie.jpg' },
+  { id: 'szpilki', name: 'Szpilki eleganckie damskie (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/szpilki.jpg' },
+  { id: 'kozaki', name: 'Kozaki skórzane damskie (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/kozaki.jpg' },
+  { id: 'botki', name: 'Botki skórzane czarne (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/botki.jpg' },
   { id: 'kapcie', name: 'Kapcie domowe z gwiazdką (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/kapcie.jpg' },
   { id: 'kapcie_dorosli', name: 'Kapcie domowe wsuwane (dorosłe)', category: 'Odzież & Przeciwdeszczowe', url: '/items/kapcie_dorosli.jpg' },
   { id: 'skarpetki', name: 'Skarpetki bawełniane (codzienne)', category: 'Odzież & Przeciwdeszczowe', url: '/items/skarpetki.jpg' },
@@ -83,6 +87,15 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'peleryna_zolta', name: 'Płaszcz przeciwdeszczowy (żółty)', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_zolta.jpg' },
   { id: 'peleryna_oliwkowa', name: 'Peleryna poncho (oliwkowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_oliwkowa.jpg' },
   { id: 'peleryna_przezroczysta', name: 'Peleryna przeciwdeszczowa przezroczysta', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_przezroczysta.jpg' },
+  { id: 'koszula_biala', name: 'Koszula biała elegancka (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/koszula_biala.jpg' },
+  { id: 'koszula_czarna', name: 'Koszula czarna elegancka (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/koszula_czarna.jpg' },
+  { id: 'koszula_kolor', name: 'Koszula kolorowa gładka (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/koszula_kolor.jpg' },
+  { id: 'marynarka', name: 'Marynarka elegancka (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/marynarka.jpg' },
+  { id: 'garnitur', name: 'Garnitur męski dwuczęściowy (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/garnitur.jpg' },
+  { id: 'sukienka_aga', name: 'Sukienka kopertowa mała czarna (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/sukienka_aga.jpg' },
+  { id: 'sukienka_ania', name: 'Sukienka dziewczęca błękitna w groszki (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/sukienka_ania.jpg' },
+  { id: 'spodniczka_aga', name: 'Spódniczka mini dopasowana czarna (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodniczka_aga.jpg' },
+  { id: 'spodniczka_ania', name: 'Spódniczka dziecięca miętowa w kratkę (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodniczka_ania.jpg' },
   { id: 'biustonosz', name: 'Biustonosz sportowy / komfortowy (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/biustonosz.jpg' },
 
   // ——— ❄️ Odzież termiczna ———
@@ -131,6 +144,11 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'kombinezon_pikowany', name: 'Kombinezon pikowany jesienny (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/kombinezon_pikowany.jpg' },
   { id: 'pieluchy', name: 'Pieluchy jednorazowe', category: 'Niemowlę & Dziecko', url: '/items/pieluchy.jpg' },
   { id: 'pielucha_tetra', name: 'Pielucha tetrowa z agrafką', category: 'Niemowlę & Dziecko', url: '/items/pielucha_tetra.jpg' },
+  { id: 'smoczek', name: 'Smoczek niemowlęcy z gwiazdką (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/smoczek.jpg' },
+  { id: 'butelka_mleka', name: 'Butelka do mleka z zakrętką (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/butelka_mleka.jpg' },
+  { id: 'bbox', name: 'Bidon B.box z obciążoną słomką (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/bbox.jpg' },
+  { id: 'sliniaczek', name: 'Śliniaczek silikonowy z kieszonką (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/sliniaczek.jpg' },
+  { id: 'rozek_niemowlecy', name: 'Rożek niemowlęcy z kokardą (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/rozek_niemowlecy.jpg' },
 
   // ——— 🎨 Dziecięce & Zabawa ———
   { id: 'blok_rysunkowy', name: 'Blok rysunkowy / kolorowanka (Ania)', category: 'Dziecięce & Zabawa', url: '/items/blok_rysunkowy.jpg' },
