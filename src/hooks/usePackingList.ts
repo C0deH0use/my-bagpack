@@ -96,31 +96,78 @@ export function usePackingList() {
 
   /* ---------- akcje na liście ---------- */
 
-  /** Odhacza rzecz w RAMACH danej kategorii (ta sama rzecz w innej kategorii zostaje nietknięta) */
+  /** Odhacza rzecz w RAMACH podanej kategorii lub listy aktywnych kategorii */
   const togglePacked = useCallback(
-    (id: string, categoryId: string): PackingItem[] =>
-      commit(
+    (id: string, categoryIds: string | string[]): PackingItem[] => {
+      const targets = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
+      return commit(
         itemsRef.current.map((item) => {
           if (item.id !== id) return item;
-          const packedIn = item.packedIn.includes(categoryId)
-            ? item.packedIn.filter((c) => c !== categoryId)
-            : [...item.packedIn, categoryId];
-          return { ...item, packedIn };
+          const active = targets.filter((c) => item.categoryIds.includes(c));
+          const effective = active.length > 0 ? active : targets;
+          const allPacked = effective.length > 0 && effective.every((c) => item.packedIn.includes(c));
+          const packedIn = allPacked
+            ? item.packedIn.filter((c) => !effective.includes(c))
+            : [...item.packedIn, ...effective.filter((c) => !item.packedIn.includes(c))];
+          // spakowanie automatycznie przywraca ewentualne pominięcie w tych kategoriach
+          const nextSkipped = (item.skippedIn ?? []).filter((c) => !effective.includes(c));
+          const nextItem: PackingItem = { ...item, packedIn };
+          if (nextSkipped.length > 0) nextItem.skippedIn = nextSkipped;
+          else delete nextItem.skippedIn;
+          return nextItem;
         }),
-      ),
+      );
+    },
     [commit],
   );
 
-  /** Ilość w RAMACH danej kategorii */
-  const changeQuantity = useCallback(
-    (id: string, categoryId: string, delta: number): PackingItem[] =>
-      commit(
+  /** Tymczasowo pomija lub przywraca rzecz w RAMACH podanej kategorii lub listy kategorii */
+  const toggleSkipped = useCallback(
+    (id: string, categoryIds: string | string[]): PackingItem[] => {
+      const targets = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
+      return commit(
         itemsRef.current.map((item) => {
           if (item.id !== id) return item;
-          const current = item.quantities[categoryId] ?? 1;
-          return { ...item, quantities: { ...item.quantities, [categoryId]: clampQty(current + delta) } };
+          const active = targets.filter((c) => item.categoryIds.includes(c));
+          const effective = active.length > 0 ? active : targets;
+          const currentSkipped = item.skippedIn ?? [];
+          const allSkipped = effective.length > 0 && effective.every((c) => currentSkipped.includes(c));
+          const nextSkipped = allSkipped
+            ? currentSkipped.filter((c) => !effective.includes(c))
+            : [...currentSkipped, ...effective.filter((c) => !currentSkipped.includes(c))];
+          // pominięta rzecz przestaje być oznaczona jako spakowana na ten wyjazd
+          const packedIn = allSkipped
+            ? item.packedIn
+            : item.packedIn.filter((c) => !effective.includes(c));
+          const nextItem: PackingItem = { ...item, packedIn };
+          if (nextSkipped.length > 0) nextItem.skippedIn = nextSkipped;
+          else delete nextItem.skippedIn;
+          return nextItem;
         }),
-      ),
+      );
+    },
+    [commit],
+  );
+
+  /** Ilość w RAMACH podanej kategorii lub listy aktywnych kategorii */
+  const changeQuantity = useCallback(
+    (id: string, categoryIds: string | string[], delta: number): PackingItem[] => {
+      const targets = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
+      return commit(
+        itemsRef.current.map((item) => {
+          if (item.id !== id) return item;
+          const active = targets.filter((c) => item.categoryIds.includes(c));
+          const effective = active.length > 0 ? active : targets;
+          const current = Math.max(...effective.map((c) => item.quantities[c] ?? 1));
+          const nextQty = clampQty(current + delta);
+          const nextQuantities = { ...item.quantities };
+          for (const c of effective) {
+            nextQuantities[c] = nextQty;
+          }
+          return { ...item, quantities: nextQuantities };
+        }),
+      );
+    },
     [commit],
   );
 
@@ -154,6 +201,7 @@ export function usePackingList() {
           for (const categoryId of values.categoryIds) {
             quantities[categoryId] = item.quantities[categoryId] ?? 1;
           }
+          const nextSkipped = (item.skippedIn ?? []).filter((c) => values.categoryIds.includes(c));
           const updated: PackingItem = {
             ...item,
             personId: values.personId,
@@ -162,9 +210,11 @@ export function usePackingList() {
             svgKey: values.svgKey,
             quantities,
             categoryIds: values.categoryIds,
-            // jeśli odpięto kategorię, zapominamy o spakowaniu w niej
+            // jeśli odpięto kategorię, zapominamy o spakowaniu i pominięciu w niej
             packedIn: item.packedIn.filter((c) => values.categoryIds.includes(c)),
           };
+          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
+          else delete updated.skippedIn;
           // obrazek AI: nowy nadpisuje, pusty czyści
           if (values.aiImage) updated.aiImage = values.aiImage;
           else delete updated.aiImage;
@@ -182,13 +232,49 @@ export function usePackingList() {
           if (item.id !== id) return item;
           const quantities = { ...item.quantities };
           let packedIn = item.packedIn;
+          let nextSkipped = item.skippedIn ?? [];
           if (categoryId in quantities) {
             delete quantities[categoryId];
             packedIn = packedIn.filter((c) => c !== categoryId);
+            nextSkipped = nextSkipped.filter((c) => c !== categoryId);
           } else {
             quantities[categoryId] = 1;
           }
-          return { ...item, quantities, categoryIds: Object.keys(quantities), packedIn };
+          const updated: PackingItem = {
+            ...item,
+            quantities,
+            categoryIds: Object.keys(quantities),
+            packedIn,
+          };
+          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
+          else delete updated.skippedIn;
+          return updated;
+        }),
+      ),
+    [commit],
+  );
+
+  /** Odpina rzecz ze wskazanych kategorii */
+  const unassignCategories = useCallback(
+    (id: string, categoryIds: string[]): PackingItem[] =>
+      commit(
+        itemsRef.current.map((item) => {
+          if (item.id !== id) return item;
+          const quantities = { ...item.quantities };
+          for (const c of categoryIds) {
+            delete quantities[c];
+          }
+          const packedIn = item.packedIn.filter((c) => !categoryIds.includes(c));
+          const nextSkipped = (item.skippedIn ?? []).filter((c) => !categoryIds.includes(c));
+          const updated: PackingItem = {
+            ...item,
+            quantities,
+            categoryIds: Object.keys(quantities),
+            packedIn,
+          };
+          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
+          else delete updated.skippedIn;
+          return updated;
         }),
       ),
     [commit],
@@ -201,20 +287,29 @@ export function usePackingList() {
   );
 
   /**
-   * Odznacza spakowanie w danej kategorii ('all' = wszędzie).
-   * Z podanym kontekstem osoby odznacza tylko JEJ rzeczy w tej kategorii.
+   * Czyści status wyjazdu w danej kategorii lub kategoriach ('all' = wszędzie):
+   * odznacza spakowanie ORAZ przywraca wszystkie pominięte rzeczy ("czysta kartka").
+   * Z podanym kontekstem osoby resetuje tylko JEJ rzeczy w tych kategoriach.
    */
   const resetCategory = useCallback(
-    (categoryId: string, personFilter: string | string[] = ALL_PERSONS_ID): PackingItem[] => {
+    (categoryIds: string | string[], personFilter: string | string[] = ALL_PERSONS_ID): PackingItem[] => {
+      const targetIds = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
+      const resetAll = targetIds.includes('all');
       const filterArray = Array.isArray(personFilter) ? personFilter : [personFilter];
       const isAll = filterArray.includes(ALL_PERSONS_ID);
       return commit(
         itemsRef.current.map((item) => {
           if (!isAll && !filterArray.includes(item.personId)) return item;
-          return {
+          const nextSkipped = resetAll
+            ? []
+            : (item.skippedIn ?? []).filter((c) => !targetIds.includes(c));
+          const updated: PackingItem = {
             ...item,
-            packedIn: categoryId === 'all' ? [] : item.packedIn.filter((c) => c !== categoryId),
+            packedIn: resetAll ? [] : item.packedIn.filter((c) => !targetIds.includes(c)),
           };
+          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
+          else delete updated.skippedIn;
+          return updated;
         }),
       );
     },
@@ -379,10 +474,12 @@ export function usePackingList() {
     syncError,
     cloudConnected,
     togglePacked,
+    toggleSkipped,
     changeQuantity,
     addItem,
     updateItem,
     toggleAssignment,
+    unassignCategories,
     deleteItem,
     resetCategory,
     replaceAll,

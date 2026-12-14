@@ -12,21 +12,77 @@ const OBSOLETE_IDS = new Set([
   '177', // Szczoteczka dziecięca katalogowa
   '212', // Kubek ze szczoteczkami (zbędny wariant katalogowy)
   '162', // Szumiś (usunięty jako zbędny)
+  '174', // Grzebień ze szpikulcem (stary wariant SVG)
+  '175', // Szeroki grzebień (stary wariant SVG)
+  '185', // Komin sportowy buff (duplikat 94 Szalik / Komin)
+  '186', // Elegancki szal / apaszka (stary wariant SVG)
+  '51',  // Komin/opaska Marka (scalony z 74 Szalik / Komin)
+  '84',  // Komin/opaska Agi (scalony z 94 Szalik / Komin)
+  '111', // Komin/opaska Ani (scalony z 143 Szalik / Komin)
+  '106', // Grzebień Ani (duplikat 5 Grzebień we Wspólnych)
+  '305', // Stara Szczotka do włosów v1 (zastąpiona przez 145)
+  '308', // Stary Grzebień v1 (zastąpiony przez 5)
 ]);
+
+/** Mapowanie wycofanych wariantów na docelowe ID (przeniesienie przypisań/ilości z pamięci) */
+const MERGE_TARGET_BY_ID: Record<string, string> = {
+  '51': '74',
+  '84': '94',
+  '111': '143',
+  '185': '94',
+  '186': '94',
+  '106': '5',
+  '308': '5',
+  '305': '145',
+};
+
+function mergeItemProgress(target: PackingItem, source: PackingItem): void {
+  for (const catId of source.categoryIds) {
+    if (!target.categoryIds.includes(catId)) {
+      target.categoryIds.push(catId);
+    }
+    target.quantities[catId] = Math.max(target.quantities[catId] ?? 0, source.quantities[catId] ?? 1);
+  }
+  target.packedIn = [...new Set([...target.packedIn, ...source.packedIn])];
+  if (source.skippedIn && source.skippedIn.length > 0) {
+    const mergedSkipped = [...new Set([...(target.skippedIn ?? []), ...source.skippedIn])];
+    if (mergedSkipped.length > 0) target.skippedIn = mergedSkipped;
+  }
+}
 
 /**
  * Wzbogaca listę rzeczy (z localStorage lub z chmury Gist) o aktualne dane z katalogu domyślnego:
- * 1. Dopasowuje po `id`, a pomocniczo po `personId` + `name`.
- * 2. Przypisuje `aiImage` z domyślnych, jeśli w zapisie brakowało lub plik uległ aktualizacji.
- * 3. Synchronizuje kanoniczną nazwę po ID (np. "Lampka - czołówka" -> "Lampka").
- * 4. Uzupełnia brakujący `svgKey` oraz emoji jeśli w zapisie było zastępcze '📦'.
- * 5. Dołącza nowo dodane pozycje z katalogu domyślnego (np. szlafrok, termos obiadowy).
+ * 1. Scala wycofane duplikaty (np. Komin/opaska -> Szalik / Komin, warianty grzebieni/szczotek).
+ * 2. Dopasowuje po `id`, a pomocniczo po `personId` + `name`.
+ * 3. Przypisuje `aiImage` z domyślnych, jeśli w zapisie brakowało lub plik uległ aktualizacji.
+ * 4. Synchronizuje kanoniczną nazwę po ID (np. "Lampka - czołówka" -> "Lampka").
+ * 5. Uzupełnia brakujący `svgKey` oraz emoji jeśli w zapisie było zastępcze '📦'.
+ * 6. Dołącza nowo dodane pozycje z katalogu domyślnego (np. szlafrok, termos obiadowy).
  */
 export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]): PackingItem[] {
-  // Usuwamy pozycje wycofane lub scalone ze starych wersji lokalnych
-  const cleanedItems = items.filter(
-    (item) => !OBSOLETE_IDS.has(item.id) && item.name.trim().toLowerCase() !== 'pieprz'
-  );
+  const byId = new Map(items.map((item) => [item.id, item]));
+  for (const item of items) {
+    const targetId = MERGE_TARGET_BY_ID[item.id];
+    if (!targetId) continue;
+    const target = byId.get(targetId);
+    if (target) {
+      mergeItemProgress(target, item);
+    }
+  }
+
+  // Usuwamy pozycje wycofane lub scalone ze starych wersji lokalnych (w tym stare v1 "Szalik / Komin" ze wspólnych)
+  const cleanedItems = items.filter((item) => {
+    if (OBSOLETE_IDS.has(item.id)) return false;
+    const lowerName = item.name.trim().toLowerCase();
+    if (lowerName === 'pieprz') return false;
+    if (item.personId === 'wspolne' && lowerName === 'szalik / komin') return false;
+    if (item.personId === 'wspolne' && lowerName === 'szczotka do włosów') {
+      const target = byId.get('145');
+      if (target) mergeItemProgress(target, item);
+      return false;
+    }
+    return true;
+  });
 
   const fallbackById = new Map(fallback.map((f) => [f.id, f]));
   const fallbackByName = new Map(fallback.map((f) => [`${f.personId}\u0000${f.name.trim().toLowerCase()}`, f]));
@@ -59,7 +115,7 @@ export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]
         item.quantities = { ...fb.quantities };
       } else {
         for (const catId of fb.categoryIds) {
-          if (!item.categoryIds.includes(catId) && (catId === 'narty' || catId === 'wycieczka_szkolna')) {
+          if (!item.categoryIds.includes(catId) && (catId === 'narty' || catId === 'wycieczka_szkolna' || catId === 'rower')) {
             item.categoryIds.push(catId);
             item.quantities[catId] = fb.quantities[catId] ?? 1;
           }

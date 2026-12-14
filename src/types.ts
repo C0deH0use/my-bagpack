@@ -8,6 +8,8 @@ export interface PackingItem {
   quantities: Record<string, number>;
   /** kategorie, w których rzecz jest już spakowana */
   packedIn: string[];
+  /** kategorie, w których rzecz jest tymczasowo pominięta na ten wyjazd */
+  skippedIn?: string[];
   name: string;
   svgKey: string;
   emoji: string;

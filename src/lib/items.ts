@@ -9,6 +9,7 @@ interface LegacyItem {
   categoryIds?: unknown;
   quantities?: unknown;
   packedIn?: unknown;
+  skippedIn?: unknown;
   packed?: unknown;
   name?: unknown;
   svgKey?: unknown;
@@ -37,6 +38,7 @@ export function normalizeItems(raw: unknown): PackingItem[] {
 
     const categoryIds = readCategoryIds(legacy);
     const quantities = readQuantities(legacy, categoryIds);
+    const skippedIn = readSkippedIn(legacy, categoryIds);
 
     items.push({
       id: typeof legacy.id === 'string' ? legacy.id : `${Date.now()}-${index}`,
@@ -44,6 +46,7 @@ export function normalizeItems(raw: unknown): PackingItem[] {
       categoryIds: Object.keys(quantities),
       quantities,
       packedIn: readPackedIn(legacy, categoryIds),
+      ...(skippedIn.length > 0 ? { skippedIn } : {}),
       name: legacy.name,
       svgKey: typeof legacy.svgKey === 'string' ? legacy.svgKey : '',
       emoji: typeof legacy.emoji === 'string' ? legacy.emoji : '📦',
@@ -120,6 +123,14 @@ function readPackedIn(legacy: LegacyItem, categoryIds: string[]): string[] {
   return [];
 }
 
+function readSkippedIn(legacy: LegacyItem, categoryIds: string[]): string[] {
+  if (!Array.isArray(legacy.skippedIn)) return [];
+  const remapped = legacy.skippedIn
+    .filter((c): c is string => typeof c === 'string')
+    .map(remapCategory);
+  return [...new Set(remapped.filter((c) => categoryIds.includes(c)))];
+}
+
 /** Scala wpisy o identycznej nazwie i właścicielu: łączy kategorie, ilości (max) i spakowanie. */
 function mergeSameNameItems(items: PackingItem[]): PackingItem[] {
   const byName = new Map<string, PackingItem>();
@@ -137,6 +148,8 @@ function mergeSameNameItems(items: PackingItem[]): PackingItem[] {
     }
     existing.categoryIds = Object.keys(existing.quantities);
     existing.packedIn = [...new Set([...existing.packedIn, ...item.packedIn])];
+    const mergedSkipped = [...new Set([...(existing.skippedIn ?? []), ...(item.skippedIn ?? [])])];
+    if (mergedSkipped.length > 0) existing.skippedIn = mergedSkipped;
     if (!existing.svgKey && item.svgKey) existing.svgKey = item.svgKey;
     if (existing.emoji === '📦' && item.emoji !== '📦') existing.emoji = item.emoji;
     if (!existing.aiImage && item.aiImage) existing.aiImage = item.aiImage;

@@ -3,23 +3,35 @@ import { ALL_CATEGORY } from '../data/categories';
 
 interface CategoryTabsProps {
   categories: Category[];
-  currentId: string;
+  selectedIds: string[];
+  catalogActive: boolean;
   /** kategorie w pełni spakowane — dostają zieloną odznakę ✓ */
   doneIds: ReadonlySet<string>;
-  onSwitch: (id: string) => void;
+  onToggleCategory: (id: string) => void;
+  onSelectCatalog: () => void;
 }
 
-export function CategoryTabs({ categories, currentId, doneIds, onSwitch }: CategoryTabsProps) {
-  const catalogActive = currentId === ALL_CATEGORY.id;
-
+export function CategoryTabs({
+  categories,
+  selectedIds,
+  catalogActive,
+  doneIds,
+  onToggleCategory,
+  onSelectCatalog,
+}: CategoryTabsProps) {
   return (
     <section className="mb-6 no-print">
-      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 px-1">
-        Wybierz dokąd idziecie:
-      </h2>
+      <div className="flex items-center justify-between mb-2 px-1">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          Wybierz dokąd idziecie:
+        </h2>
+        <span className="text-[11px] text-slate-400 hidden sm:inline">
+          💡 Możesz wybrać kilka opcji naraz (multiselect)
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {categories.map((cat) => {
-          const isActive = cat.id === currentId;
+          const isActive = !catalogActive && selectedIds.includes(cat.id);
           const isDone = doneIds.has(cat.id);
           const classes = isActive
             ? `${cat.color} ring-2 ring-indigo-500 scale-105 font-bold shadow-md`
@@ -29,7 +41,7 @@ export function CategoryTabs({ categories, currentId, doneIds, onSwitch }: Categ
           return (
             <button
               key={cat.id}
-              onClick={() => onSwitch(cat.id)}
+              onClick={() => onToggleCategory(cat.id)}
               className={`relative px-4 py-2.5 rounded-2xl border text-sm transition-all flex items-center gap-2 ${classes}`}
             >
               <span className="text-xl">{cat.icon}</span>
@@ -46,7 +58,7 @@ export function CategoryTabs({ categories, currentId, doneIds, onSwitch }: Categ
         {/* baza wszystkich przedmiotów — wygląda inaczej niż kategorie, bo nią nie jest */}
         <span className="w-px self-stretch bg-slate-300 mx-1" aria-hidden="true" />
         <button
-          onClick={() => onSwitch(ALL_CATEGORY.id)}
+          onClick={onSelectCatalog}
           title="Baza wszystkich stworzonych rzeczy"
           className={`px-4 py-2.5 rounded-2xl text-sm transition-all flex items-center gap-2 border-2 ${
             catalogActive

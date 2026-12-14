@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Category, PackingItem, Person } from '../types';
 import { personById } from '../data/persons';
 import { SVG_DRAWINGS } from '../data/svgDrawings';
@@ -6,8 +7,8 @@ import { getItemImageUrl } from '../lib/imageUrl';
 
 interface CatalogPickerModalProps {
   open: boolean;
-  /** kategoria, którą właśnie komponujemy */
-  category: Category;
+  /** wybrane kategorie, do których możemy przypinać rzeczy */
+  categories: Category[];
   /** kontekst osoby (null = "Wszyscy") — czyje rzeczy podajemy do tej kategorii */
   person?: Person | null;
   /** lista aktywnych osób (np. Marek + Wspólne) */
@@ -25,7 +26,7 @@ interface CatalogPickerModalProps {
  */
 export function CatalogPickerModal({
   open,
-  category,
+  categories,
   person,
   activePersons,
   items,
@@ -33,7 +34,17 @@ export function CatalogPickerModal({
   onCreateNew,
   onClose,
 }: CatalogPickerModalProps) {
-  if (!open) return null;
+  const [targetCategoryId, setTargetCategoryId] = useState(categories[0]?.id ?? '');
+
+  useEffect(() => {
+    if (open && categories.length > 0 && !categories.some((c) => c.id === targetCategoryId)) {
+      setTargetCategoryId(categories[0].id);
+    }
+  }, [open, categories, targetCategoryId]);
+
+  const category = categories.find((c) => c.id === targetCategoryId) ?? categories[0];
+
+  if (!open || !category) return null;
 
   const candidates =
     activePersons && activePersons.length > 0
@@ -68,6 +79,29 @@ export function CatalogPickerModal({
             <IconClose className="w-4 h-4" />
           </button>
         </div>
+
+        {categories.length > 1 && (
+          <div className="flex flex-wrap gap-1.5 my-2">
+            {categories.map((c) => {
+              const active = c.id === category.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setTargetCategoryId(c.id)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition flex items-center gap-1 ${
+                    active
+                      ? `${c.color} ring-2 ring-indigo-500`
+                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{c.icon}</span>
+                  <span>{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <p className="text-xs text-slate-500 mb-4">
           Zaznacz rzeczy z katalogu, które pakujecie w tej kategorii. Ilość ustawisz później przyciskami +/− na
           karcie. <b>Wybrano: {assignedCount}</b>

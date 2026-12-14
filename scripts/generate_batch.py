@@ -184,6 +184,30 @@ PROMPTS = [
         "filename": "rozek_niemowlecy.jpg",
         "prompt": "A cozy quilted baby swaddle wrap blanket (rożek niemowlęcy / becik) neatly folded and tied around the middle with a pastel sky-blue ribbon bow, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: warm cream outer cotton with tiny sky-blue stars and soft sky-blue inner lining visible in the V-shaped top hood. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. No baby, no text, no watermark."
     },
+    {
+        "filename": "grzebien.jpg",
+        "prompt": "A classic amber tortoiseshell pocket hair comb angled in a dynamic 3/4 view, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: smooth rounded spine with hanging eyelet, wide teeth on left half, fine teeth on right half, glossy highlights. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. No human, no text, no watermark."
+    },
+    {
+        "filename": "szczotka_wlosow.jpg",
+        "prompt": "A cute oval paddle hairbrush angled in 3/4 view, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: mint-teal ergonomic body, coral soft-touch handle with eyelet, cushioned coral bristle pad with white ball-tip bristles. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. No human, no text, no watermark."
+    },
+    {
+        "filename": "majtki_marek.jpg",
+        "prompt": "A pair of classic men's royal-cobalt blue cotton boxer briefs laid out flat, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: dark charcoal elastic waistband with light blue stripe, contoured front pouch seams, crisp stitching. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. Empty garment, no text, no watermark."
+    },
+    {
+        "filename": "majtki_ania.jpg",
+        "prompt": "A cute pair of girl's pastel sky-blue cotton briefs with tiny white polka dots laid out flat, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: sunny yellow elastic waistband with a tiny yellow bow, soft cream piped leg trim. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. Empty garment, no text, no watermark."
+    },
+    {
+        "filename": "okulary_aga.jpg",
+        "prompt": "A pair of chic women's narrow rectangular glossy black acetate sunglasses angled in 3/4 view (Prada-inspired geometric silhouette), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: slim horizontal beveled jet-black frames, thick sculpted temple arms tapering to curved ear tips, dark charcoal-tinted lenses with clean diagonal glossy highlights. Bold dark ink outlines, pure white background (#ffffff) with soft drop shadow. No logos, no text, no watermark."
+    },
+    {
+        "filename": "loki_toki.jpg",
+        "prompt": "A cheerful pair of kids' handheld walkie-talkies (loki-toki) standing side by side angled in 3/4 view, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: one teal-turquoise with yellow accents and one coral-orange with sky-blue accents, stubby rubber antennas, glowing cyan LCD screens with signal bars, speaker grilles, chunky side PTT buttons, and tiny blue signal arcs above. Bold dark ink outlines, pure white background (#ffffff) with soft drop shadow. No text, no watermark."
+    },
 
     # Grupa D: Ubrania i Akcesoria dla Ani
     {

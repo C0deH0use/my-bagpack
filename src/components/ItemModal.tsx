@@ -20,7 +20,7 @@ type IconChoice =
 interface ItemModalProps {
   open: boolean;
   editingItem: PackingItem | null;
-  defaultCategoryId: string;
+  defaultCategoryIds: string[];
   /** domyślny właściciel nowej rzeczy (bieżący kontekst osoby) */
   defaultPersonId: string;
   onClose: () => void;
@@ -31,7 +31,7 @@ interface ItemModalProps {
  * Rzecz w katalogu to grafika + nazwa + właściciel + (opcjonalne) kategorie
  * z multi-selecta. Ilość ustawia się przyciskami +/− na karcie na głównym ekranie.
  */
-export function ItemModal({ open, editingItem, defaultCategoryId, defaultPersonId, onClose, onSubmit }: ItemModalProps) {
+export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPersonId, onClose, onSubmit }: ItemModalProps) {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<IconChoice>({ kind: 'emoji', value: EMOJI_LIST[0] });
   const [activeGraphicTab, setActiveGraphicTab] = useState<'ai' | 'svg' | 'emoji'>('ai');
@@ -59,16 +59,14 @@ export function ItemModal({ open, editingItem, defaultCategoryId, defaultPersonI
     setAiAvailable(AI_FEATURE_ENABLED && isAiConfigured());
     setAiBusy(false);
     setAiFailure('');
-    // nowa rzecz: bieżąca kategoria jest od razu zaznaczona; w katalogu — nic
+    // nowa rzecz: bieżące wybrane kategorie są od razu zaznaczone; w katalogu — nic
     setSelectedCategoryIds(
       editingItem
         ? [...editingItem.categoryIds]
-        : defaultCategoryId !== ALL_CATEGORY_ID
-          ? [defaultCategoryId]
-          : [],
+        : defaultCategoryIds.filter((id) => id !== ALL_CATEGORY_ID),
     );
     setPersonId(editingItem?.personId ?? defaultPersonId);
-    // defaultCategoryId/defaultPersonId celowo pomijamy — liczy się moment otwarcia
+    // defaultCategoryIds/defaultPersonId celowo pomijamy — liczy się moment otwarcia
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

@@ -50,6 +50,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'gruba_czapka_zima', name: 'Gruba czapka zimowa z pomponem', category: 'Czapki & Nakrycia głowy', url: '/items/gruba_czapka_zima.jpg' },
   { id: 'czapka_daszek', name: 'Czapka z daszkiem (dynamiczny styl 3/4)', category: 'Czapki & Nakrycia głowy', url: '/items/czapka_daszek.jpg' },
   { id: 'szalik_komin', name: 'Szalik wełniany & Komin polarowy', category: 'Czapki & Nakrycia głowy', url: '/items/szalik_komin.jpg' },
+  { id: 'okulary_aga', name: 'Okulary słoneczne prostokątne czarne (Aga)', category: 'Akcesoria & Narzędzia', url: '/items/okulary_aga.jpg' },
 
   // ——— 🧥 Kurtki & Swetry & Odzież codzienna ———
   { id: 'buty_trekkingowe', name: 'Buty trekkingowe górskie', category: 'Odzież & Przeciwdeszczowe', url: '/items/buty_trekkingowe.jpg' },
@@ -97,6 +98,8 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'spodniczka_aga', name: 'Spódniczka mini dopasowana czarna (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodniczka_aga.jpg' },
   { id: 'spodniczka_ania', name: 'Spódniczka dziecięca miętowa w kratkę (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodniczka_ania.jpg' },
   { id: 'biustonosz', name: 'Biustonosz sportowy / komfortowy (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/biustonosz.jpg' },
+  { id: 'majtki_marek', name: 'Bokserki męskie (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/majtki_marek.jpg' },
+  { id: 'majtki_ania', name: 'Majtki dziecięce w groszki (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/majtki_ania.jpg' },
 
   // ——— ❄️ Odzież termiczna ———
   { id: 'odziez_termiczna_marek', name: 'Odzież termiczna męska (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/odziez_termiczna_marek.jpg' },
@@ -127,6 +130,8 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'szczoteczki_pasty_kubek', name: 'Kubek ze szczoteczkami i pastą', category: 'Higiena & Kosmetyczka', url: '/items/szczoteczki_pasty_kubek.jpg' },
   { id: 'szczoteczka_elektryczna', name: 'Szczoteczka do zębów elektryczna - dla Aga/Marek', category: 'Higiena & Kosmetyczka', url: '/items/szczoteczka_elektryczna.jpg' },
   { id: 'szczoteczka_dziecieca', name: 'Szczoteczka do zębów elektryczna dziecięca', category: 'Higiena & Kosmetyczka', url: '/items/szczoteczka_dziecieca.jpg' },
+  { id: 'grzebien', name: 'Grzebień kieszonkowy (szylkret)', category: 'Higiena & Kosmetyczka', url: '/items/grzebien.jpg' },
+  { id: 'szczotka_wlosow', name: 'Szczotka do włosów z poduszką', category: 'Higiena & Kosmetyczka', url: '/items/szczotka_wlosow.jpg' },
 
   // ——— 🔌 Elektronika & Ładowarki ———
   { id: 'airtag_bagaz', name: 'AirTag do bagażu rejestrowanego', category: 'Elektronika & Kable', url: '/items/airtag_bagaz.png' },
@@ -154,4 +159,5 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'blok_rysunkowy', name: 'Blok rysunkowy / kolorowanka (Ania)', category: 'Dziecięce & Zabawa', url: '/items/blok_rysunkowy.jpg' },
   { id: 'kredki', name: 'Kredki w piórniku (Ania)', category: 'Dziecięce & Zabawa', url: '/items/kredki.jpg' },
   { id: 'piornik', name: 'Piórnik szkolny z chmurką (Ania)', category: 'Dziecięce & Zabawa', url: '/items/piornik.jpg' },
+  { id: 'loki_toki', name: 'Loki-toki / Walkie-talkie (Ania)', category: 'Dziecięce & Zabawa', url: '/items/loki_toki.jpg' },
 ];

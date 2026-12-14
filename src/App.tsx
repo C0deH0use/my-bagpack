@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Category, PackingItem, Person } from './types';
-import { ALL_CATEGORY, ALL_CATEGORY_ID, CATEGORIES } from './data/categories';
+import { CATEGORIES } from './data/categories';
 import { ALL_PERSONS_ID, FAMILY_MEMBERS, PERSONS, SHARED_PERSON, SHARED_PERSON_ID, personById } from './data/persons';
 import { usePackingList, type ItemFormValues } from './hooks/usePackingList';
 import { normalizeItems } from './lib/items';
@@ -16,10 +16,12 @@ import { CatalogPickerModal } from './components/CatalogPickerModal';
 import { ViewFilterBar, type SortOption, type StatusFilter } from './components/ViewFilterBar';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryModal } from './components/HistoryModal';
+import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ConfettiCanvas, type ConfettiHandle } from './components/ConfettiCanvas';
 
 export default function App() {
-  const [currentCategoryId, setCurrentCategoryId] = useState('wyjazd');
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(['wyjazd']);
+  const [isCatalog, setIsCatalog] = useState(false);
   /** kontekst osoby: "kto pakuje" — 'wszyscy' | 'marek' | 'aga' | 'ania' | 'tymek' | 'none' */
   const [currentPersonId, setCurrentPersonId] = useState(ALL_PERSONS_ID);
   /** czy dołączać rzeczy "Wspólne" niezależnie od wybranej osoby (multiselect) */
@@ -33,15 +35,16 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [celebration, setCelebration] = useState<{ category: Category; persons: Person[] } | null>(null);
+  const [previewItem, setPreviewItem] = useState<PackingItem | null>(null);
+  const [celebration, setCelebration] = useState<{ categories: Category[]; persons: Person[] } | null>(null);
   const confettiRef = useRef<ConfettiHandle>(null);
 
   const list = usePackingList();
 
-  const isCatalog = currentCategoryId === ALL_CATEGORY_ID;
-  const currentCategory =
-    CATEGORIES.find((c) => c.id === currentCategoryId) ??
-    (currentCategoryId === ALL_CATEGORY_ID ? ALL_CATEGORY : CATEGORIES[0]);
+  const selectedCategories = useMemo(
+    () => CATEGORIES.filter((c) => selectedCategoryIds.includes(c.id)),
+    [selectedCategoryIds],
+  );
 
   /** Lista aktualnie aktywnych osób (do nagłówków, postępu i filtrów) */
   const activePersons = useMemo(() => {
@@ -65,8 +68,13 @@ export default function App() {
       ? personById(currentPersonId)
       : null;
 
+  const activeCatIdsForItem = (item: PackingItem) =>
+    selectedCategoryIds.filter((c) => item.categoryIds.includes(c));
+
   const byContext = (items: PackingItem[]) => {
-    let result = isCatalog ? items : items.filter((i) => i.categoryIds.includes(currentCategoryId));
+    let result = isCatalog
+      ? items
+      : items.filter((i) => i.categoryIds.some((c) => selectedCategoryIds.includes(c)));
     if (currentPersonId === ALL_PERSONS_ID) {
       if (!includeShared) {
         result = result.filter((i) => i.personId !== SHARED_PERSON_ID);
@@ -83,13 +91,25 @@ export default function App() {
     return result;
   };
 
-  // Rzeczy w bieżącym kontekście (kategoria + osoba)
+  // Rzeczy w bieżącym kontekście (wybrane kategorie + osoba)
   const contextItems = byContext(list.items);
 
-  // Funkcja sprawdzająca czy rzecz jest spakowana w bieżącym widoku
+  // Funkcja sprawdzająca czy rzecz jest tymczasowo pominięta w bieżącym widoku
+  const isItemSkipped = (item: PackingItem) => {
+    if (isCatalog) return false;
+    const activeCats = activeCatIdsForItem(item);
+    if (activeCats.length === 0) return false;
+    const skippedIn = item.skippedIn ?? [];
+    return activeCats.every((c) => skippedIn.includes(c));
+  };
+
+  // Funkcja sprawdzająca czy rzecz jest spakowana w bieżącym widoku (z wyłączeniem kategorii pominiętych)
   const isItemPacked = (item: PackingItem) => {
     if (!isCatalog) {
-      return item.packedIn.includes(currentCategoryId);
+      const activeCats = activeCatIdsForItem(item);
+      const skippedIn = item.skippedIn ?? [];
+      const activeNonSkipped = activeCats.filter((c) => !skippedIn.includes(c));
+      return activeNonSkipped.length > 0 && activeNonSkipped.every((c) => item.packedIn.includes(c));
     }
     if (catalogFilter) {
       return item.packedIn.includes(catalogFilter);
@@ -97,28 +117,39 @@ export default function App() {
     return item.categoryIds.length > 0 && item.categoryIds.every((c) => item.packedIn.includes(c));
   };
 
+  const activeContextItems = isCatalog
+    ? contextItems
+    : contextItems.filter((i) => !isItemSkipped(i));
+
+  const totalContextSkipped = isCatalog
+    ? 0
+    : contextItems.length - activeContextItems.length;
+
   // Całkowita liczba spakowanych rzeczy w kontekście (do karty postępu)
   const totalContextPacked = isCatalog
     ? 0
-    : contextItems.filter((i) => i.packedIn.includes(currentCategoryId)).length;
+    : activeContextItems.filter(isItemPacked).length;
 
   // Baza rzeczy widocznych w bieżącym widoku (przed filtrem statusu i wyszukiwania)
   const baseViewItems = isCatalog && catalogFilter
     ? contextItems.filter((i) => i.categoryIds.includes(catalogFilter))
     : contextItems;
 
-  // Liczniki do paska filtrów
+  // Liczniki do paska filtrów (pominięte nie liczą się jako "Do spakowania" ani "Spakowane")
   const viewTotalCount = baseViewItems.length;
-  const viewPackedCount = baseViewItems.filter(isItemPacked).length;
-  const viewUnpackedCount = viewTotalCount - viewPackedCount;
+  const viewSkippedCount = isCatalog ? 0 : baseViewItems.filter(isItemSkipped).length;
+  const viewPackedCount = baseViewItems.filter((i) => !isItemSkipped(i) && isItemPacked(i)).length;
+  const viewUnpackedCount = viewTotalCount - viewPackedCount - viewSkippedCount;
 
   // Filtrowanie i sortowanie listy rzeczy
   let displayedItems = baseViewItems;
 
   if (statusFilter === 'unpacked') {
-    displayedItems = displayedItems.filter((i) => !isItemPacked(i));
+    displayedItems = displayedItems.filter((i) => !isItemSkipped(i) && !isItemPacked(i));
   } else if (statusFilter === 'packed') {
-    displayedItems = displayedItems.filter((i) => isItemPacked(i));
+    displayedItems = displayedItems.filter((i) => !isItemSkipped(i) && isItemPacked(i));
+  } else if (statusFilter === 'skipped') {
+    displayedItems = displayedItems.filter(isItemSkipped);
   }
 
   if (searchQuery.trim()) {
@@ -128,6 +159,11 @@ export default function App() {
 
   if (sortBy !== 'default') {
     displayedItems = [...displayedItems].sort((a, b) => {
+      // w widoku pakowania pominięte zawsze schodzą na koniec listy
+      const aSkipped = isItemSkipped(a);
+      const bSkipped = isItemSkipped(b);
+      if (aSkipped !== bSkipped) return aSkipped ? 1 : -1;
+
       if (sortBy === 'name-asc') {
         return a.name.localeCompare(b.name, 'pl');
       }
@@ -152,6 +188,12 @@ export default function App() {
       }
       return 0;
     });
+  } else if (!isCatalog && viewSkippedCount > 0) {
+    displayedItems = [...displayedItems].sort((a, b) => {
+      const aSkipped = isItemSkipped(a);
+      const bSkipped = isItemSkipped(b);
+      return aSkipped === bSkipped ? 0 : aSkipped ? 1 : -1;
+    });
   }
 
   const hasActiveFilters =
@@ -169,32 +211,47 @@ export default function App() {
     }
   };
 
-  /** kategorie w pełni spakowane (wszystkie rzeczy, wszystkich osób) → zielona odznaka na zakładce */
+  /** kategorie w pełni spakowane (z pominięciem rzeczy czasowo wyłączonych) → zielona odznaka na zakładce */
   const doneIds = useMemo(
     () =>
       new Set(
         CATEGORIES.filter((cat) => {
-          const inCat = list.items.filter((i) => i.categoryIds.includes(cat.id));
+          const inCat = list.items.filter(
+            (i) => i.categoryIds.includes(cat.id) && !(i.skippedIn ?? []).includes(cat.id),
+          );
           return inCat.length > 0 && inCat.every((i) => i.packedIn.includes(cat.id));
         }).map((c) => c.id),
       ),
     [list.items],
   );
 
-  /** osoby, które spakowały CAŁĄ swoją część bieżącej kategorii → odznaka na chipie osoby */
+  /** osoby, które spakowały CAŁĄ swoją część wybranych kategorii → odznaka na chipie osoby */
   const personDoneIds = useMemo(() => {
     if (isCatalog) return new Set<string>();
     const done = new Set<string>();
     for (const person of PERSONS) {
-      const inContext = list.items.filter(
-        (i) => i.personId === person.id && i.categoryIds.includes(currentCategoryId),
-      );
-      if (inContext.length > 0 && inContext.every((i) => i.packedIn.includes(currentCategoryId))) {
+      const inContext = list.items.filter((i) => {
+        if (i.personId !== person.id) return false;
+        const skippedIn = i.skippedIn ?? [];
+        return i.categoryIds.some(
+          (c) => selectedCategoryIds.includes(c) && !skippedIn.includes(c),
+        );
+      });
+      if (
+        inContext.length > 0 &&
+        inContext.every((i) => {
+          const skippedIn = i.skippedIn ?? [];
+          const activeCats = i.categoryIds.filter(
+            (c) => selectedCategoryIds.includes(c) && !skippedIn.includes(c),
+          );
+          return activeCats.length > 0 && activeCats.every((c) => i.packedIn.includes(c));
+        })
+      ) {
         done.add(person.id);
       }
     }
     return done;
-  }, [list.items, currentCategoryId, isCatalog]);
+  }, [list.items, selectedCategoryIds, isCatalog]);
 
   // wielkie "SPAKOWANE!" samo się chowa po chwili
   useEffect(() => {
@@ -203,44 +260,112 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [celebration]);
 
+  const handleToggleCategory = (id: string) => {
+    if (isCatalog) {
+      setIsCatalog(false);
+      setSelectedCategoryIds([id]);
+      return;
+    }
+    setSelectedCategoryIds((prev) => {
+      if (prev.includes(id)) {
+        return prev.length > 1 ? prev.filter((c) => c !== id) : prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const handleSelectCatalog = () => {
+    setIsCatalog((prev) => {
+      if (!prev && statusFilter === 'skipped') {
+        setStatusFilter('all');
+      }
+      return !prev;
+    });
+  };
+
   const handleToggle = (id: string) => {
     if (isCatalog) return; // w katalogu nie pakujemy, tylko oglądamy
-    const next = list.togglePacked(id, currentCategoryId);
+    const existing = list.items.find((i) => i.id === id);
+    if (!existing) return;
+    const targetCatIds = activeCatIdsForItem(existing);
+    if (targetCatIds.length === 0) return;
+
+    const next = list.togglePacked(id, targetCatIds);
     const item = next.find((i) => i.id === id);
     if (!item) return;
 
-    const isPacked = item.packedIn.includes(currentCategoryId);
+    const isPacked = targetCatIds.every((c) => item.packedIn.includes(c));
     playSound(isPacked ? 'check' : 'uncheck');
 
-    const relevant = byContext(next);
-    const allPacked = relevant.length > 0 && relevant.every((i) => i.packedIn.includes(currentCategoryId));
+    const relevant = byContext(next).filter((i) => {
+      const skippedIn = i.skippedIn ?? [];
+      return activeCatIdsForItem(i).some((c) => !skippedIn.includes(c));
+    });
+    const allPacked =
+      relevant.length > 0 &&
+      relevant.every((i) => {
+        const skippedIn = i.skippedIn ?? [];
+        const cats = activeCatIdsForItem(i).filter((c) => !skippedIn.includes(c));
+        return cats.length > 0 && cats.every((c) => i.packedIn.includes(c));
+      });
     if (isPacked && allPacked) {
       playSound('complete');
       confettiRef.current?.fire();
-      setCelebration({ category: currentCategory, persons: activePersons });
+      setCelebration({ categories: selectedCategories, persons: activePersons });
     }
+  };
+
+  const handleToggleSkip = (id: string) => {
+    if (isCatalog) return;
+    const existing = list.items.find((i) => i.id === id);
+    if (!existing) return;
+    const targetCatIds = activeCatIdsForItem(existing);
+    if (targetCatIds.length === 0) return;
+    list.toggleSkipped(id, targetCatIds);
+    playSound('uncheck');
   };
 
   const handleChangeQuantity = (id: string, delta: number) => {
     if (isCatalog) return;
-    list.changeQuantity(id, currentCategoryId, delta);
+    const existing = list.items.find((i) => i.id === id);
+    if (!existing) return;
+    const targetCatIds = activeCatIdsForItem(existing);
+    if (targetCatIds.length === 0) return;
+    list.changeQuantity(id, targetCatIds, delta);
   };
 
   const handleReset = () => {
-    if (isCatalog) return;
-    if (totalContextPacked === 0) return;
-    const catName = currentCategory.name;
+    const resetTargets =
+      activePersons.length > 0 ? activePersons.map((p) => p.id) : ALL_PERSONS_ID;
     const personsText =
       activePersons.length > 0 ? ` (${activePersons.map((p) => p.name).join(' + ')})` : '';
+
+    if (isCatalog) {
+      if (
+        window.confirm(
+          `Zacząć od czystej kartki we WSZYSTKICH kategoriach${personsText}? Wszystkie spakowane rzeczy zostaną odznaczone, a pominięte przywrócone.`,
+        )
+      ) {
+        list.resetCategory('all', resetTargets);
+        playSound('uncheck');
+      }
+      return;
+    }
+
+    if (totalContextPacked === 0 && totalContextSkipped === 0) return;
+    const catNames = selectedCategories.map((c) => c.name).join(' + ');
+    const catLabel = selectedCategories.length > 1 ? `kategoriach "${catNames}"` : `kategorii "${catNames}"`;
+    const details: string[] = [];
+    if (totalContextPacked > 0) details.push(`odznaczonych spakowanych: ${totalContextPacked}`);
+    if (totalContextSkipped > 0) details.push(`przywróconych pominiętych: ${totalContextSkipped}`);
+
     if (
       window.confirm(
-        `Czy na pewno chcesz odznaczyć wszystkie (${totalContextPacked}) spakowane rzeczy w kategorii "${catName}"${personsText}?`,
+        `Zacząć od zera w ${catLabel}${personsText} (${details.join(', ')})?`,
       )
     ) {
-      // w kontekście osób odświeżamy checklistę tylko dla wybranych osób
-      const resetTargets =
-        activePersons.length > 0 ? activePersons.map((p) => p.id) : ALL_PERSONS_ID;
-      list.resetCategory(currentCategoryId, resetTargets);
+      list.resetCategory(selectedCategoryIds, resetTargets);
+      if (statusFilter === 'skipped') setStatusFilter('all');
       playSound('uncheck');
     }
   };
@@ -294,14 +419,16 @@ export default function App() {
     setEditingItem(null);
   };
 
-  /** Kosz na karcie: w kategorii odpina rzecz, w katalogu usuwa ją na zawsze */
+  /** Kosz na karcie: w kategorii odpina rzecz z aktywnych kategorii, w katalogu usuwa ją na zawsze */
   const handleRemove = (id: string) => {
     if (isCatalog) {
       if (window.confirm('Usunąć tę rzecz z katalogu? Zniknie ze wszystkich kategorii.')) {
         list.deleteItem(id);
       }
     } else {
-      list.toggleAssignment(id, currentCategoryId);
+      const existing = list.items.find((i) => i.id === id);
+      const targetCatIds = existing ? activeCatIdsForItem(existing) : selectedCategoryIds;
+      list.unassignCategories(id, targetCatIds);
     }
   };
 
@@ -324,13 +451,18 @@ export default function App() {
         <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none no-print">
           <div className="bounce-in bg-white rounded-3xl shadow-2xl border-4 border-emerald-300 px-10 py-8 text-center">
             <div className="text-7xl mb-3 wiggle">
-              {celebration.persons.length === 1 ? celebration.persons[0].icon : celebration.category.icon}
+              {celebration.persons.length === 1
+                ? celebration.persons[0].icon
+                : celebration.categories[0]?.icon ?? '🎉'}
             </div>
             <p className="text-3xl font-black text-emerald-600 tracking-wide">SPAKOWANE!</p>
             <p className="text-sm font-semibold text-slate-500 mt-1">
-              {celebration.persons.length > 0
-                ? `${celebration.persons.map((p) => p.name).join(' + ')} — ${celebration.category.name} — gotowe! 🎉`
-                : `${celebration.category.name} — gotowe! 🎉`}
+              {(() => {
+                const catsText = celebration.categories.map((c) => c.name).join(' + ');
+                return celebration.persons.length > 0
+                  ? `${celebration.persons.map((p) => p.name).join(' + ')} — ${catsText} — gotowe! 🎉`
+                  : `${catsText} — gotowe! 🎉`;
+              })()}
             </p>
           </div>
         </div>
@@ -347,9 +479,11 @@ export default function App() {
       <main className="max-w-6xl mx-auto px-4 mt-6">
         <CategoryTabs
           categories={CATEGORIES}
-          currentId={currentCategoryId}
+          selectedIds={selectedCategoryIds}
+          catalogActive={isCatalog}
           doneIds={doneIds}
-          onSwitch={setCurrentCategoryId}
+          onToggleCategory={handleToggleCategory}
+          onSelectCatalog={handleSelectCatalog}
         />
 
         {/* kontekst osoby działa też w katalogu — tam również pokazuje czyje to rzeczy */}
@@ -362,11 +496,12 @@ export default function App() {
         />
 
         <ProgressCard
-          category={currentCategory}
+          categories={selectedCategories}
           person={currentPerson}
           activePersons={activePersons}
           packedCount={totalContextPacked}
-          totalCount={contextItems.length}
+          totalCount={activeContextItems.length}
+          skippedCount={totalContextSkipped}
           catalogMode={isCatalog}
           onResetCategory={handleReset}
         />
@@ -375,7 +510,9 @@ export default function App() {
         <div className="hidden print:block mb-6 text-center border-b pb-4">
           <h1 className="text-3xl font-bold text-slate-900 mb-1">Moja Lista do Spakowania 🎒</h1>
           <p className="text-lg text-slate-600 font-semibold">
-            {currentCategory.icon} {currentCategory.name}
+            {isCatalog
+              ? '📦 Wszystkie przedmioty'
+              : selectedCategories.map((c) => `${c.icon} ${c.name}`).join(' + ')}
             {activePersons.length > 0 && ` — ${activePersons.map((p) => `${p.icon} ${p.name}`).join(' + ')}`}
           </p>
           <p className="text-sm text-slate-400 mt-1">Sprawdź i zaznacz ptaszkiem lub naklejką przed wyjściem!</p>
@@ -385,6 +522,7 @@ export default function App() {
           totalCount={viewTotalCount}
           unpackedCount={viewUnpackedCount}
           packedCount={viewPackedCount}
+          skippedCount={viewSkippedCount}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
           sortBy={sortBy}
@@ -407,20 +545,30 @@ export default function App() {
         ) : displayedItems.length === 0 ? (
           <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 p-6 no-print">
             <div className="text-4xl mb-3">
-              {statusFilter === 'unpacked' ? '🎉' : statusFilter === 'packed' ? '📦' : '🔍'}
+              {statusFilter === 'unpacked'
+                ? '🎉'
+                : statusFilter === 'packed'
+                ? '📦'
+                : statusFilter === 'skipped'
+                ? '⏭️'
+                : '🔍'}
             </div>
             <h3 className="text-lg font-bold text-slate-700 mb-1">
               {statusFilter === 'unpacked'
                 ? 'Wszystko spakowane!'
                 : statusFilter === 'packed'
                 ? 'Brak spakowanych przedmiotów'
+                : statusFilter === 'skipped'
+                ? 'Brak pominiętych przedmiotów'
                 : 'Brak pasujących przedmiotów'}
             </h3>
             <p className="text-sm text-slate-500 mb-4 max-w-md mx-auto">
               {statusFilter === 'unpacked'
-                ? 'Wszystkie rzeczy w tej kategorii zostały już spakowane. Możesz zmienić filtr, aby zobaczyć całą listę.'
+                ? 'Wszystkie aktywne rzeczy w tym widoku zostały już spakowane. Możesz zmienić filtr, aby zobaczyć całą listę.'
                 : statusFilter === 'packed'
-                ? 'Żadna rzecz w tej kategorii nie została jeszcze oznaczona jako spakowana.'
+                ? 'Żadna rzecz w tym widoku nie została jeszcze oznaczona jako spakowana.'
+                : statusFilter === 'skipped'
+                ? 'Żadna rzecz nie jest obecnie pominięta na ten wyjazd.'
                 : 'Żadna rzecz nie spełnia kryteriów wyszukiwania lub wybranych filtrów.'}
             </p>
             <button
@@ -436,15 +584,17 @@ export default function App() {
               <ItemCard
                 key={item.id}
                 item={item}
-                categoryId={currentCategoryId}
+                selectedCategories={selectedCategories}
                 catalogMode={isCatalog}
                 catalogCategoryFilter={catalogFilter}
                 owner={personById(item.personId)}
                 showOwner={currentPersonId === ALL_PERSONS_ID || (includeShared && currentPersonId !== 'none')}
                 onToggle={handleToggle}
+                onToggleSkip={handleToggleSkip}
                 onChangeQuantity={handleChangeQuantity}
                 onEdit={openEditModal}
                 onRemove={handleRemove}
+                onPreviewImage={setPreviewItem}
               />
             ))}
             {!isCatalog && (
@@ -463,7 +613,7 @@ export default function App() {
       <ItemModal
         open={itemModalOpen}
         editingItem={editingItem}
-        defaultCategoryId={currentCategoryId}
+        defaultCategoryIds={isCatalog ? [] : selectedCategoryIds}
         defaultPersonId={currentPerson ? currentPerson.id : 'wspolne'}
         onClose={() => setItemModalOpen(false)}
         onSubmit={handleSubmitItem}
@@ -472,7 +622,7 @@ export default function App() {
       {!isCatalog && (
         <CatalogPickerModal
           open={pickerOpen}
-          category={currentCategory}
+          categories={selectedCategories}
           person={currentPerson}
           activePersons={activePersons}
           items={list.items}
@@ -503,6 +653,12 @@ export default function App() {
         onClose={() => setHistoryOpen(false)}
         onOpenSettings={() => setSettingsOpen(true)}
         onRestore={handleRestore}
+      />
+
+      <ImageLightboxModal
+        item={previewItem}
+        owner={previewItem ? personById(previewItem.personId) : null}
+        onClose={() => setPreviewItem(null)}
       />
     </div>
   );

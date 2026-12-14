@@ -1,7 +1,7 @@
 import { CATEGORIES } from '../data/categories';
 import { IconReset } from './icons';
 
-export type StatusFilter = 'all' | 'unpacked' | 'packed';
+export type StatusFilter = 'all' | 'unpacked' | 'packed' | 'skipped';
 
 export type SortOption =
   | 'default'
@@ -17,6 +17,8 @@ interface ViewFilterBarProps {
   unpackedCount: number;
   /** Liczba rzeczy spakowanych */
   packedCount: number;
+  /** Liczba rzeczy pominiętych */
+  skippedCount?: number;
 
   /** Bieżący filtr statusu */
   statusFilter: StatusFilter;
@@ -48,6 +50,7 @@ export function ViewFilterBar({
   totalCount,
   unpackedCount,
   packedCount,
+  skippedCount = 0,
   statusFilter,
   onStatusFilterChange,
   sortBy,
@@ -187,17 +190,41 @@ export function ViewFilterBar({
             </span>
           </button>
 
-          {/* Szybki przycisk odznaczenia spakowanych, gdy filtr 'spakowane' jest aktywny */}
-          {!isCatalog && packedCount > 0 && onResetCategory && statusFilter === 'packed' && (
+          {/* Pominięte (pokazywane gdy coś pominięto lub filtr aktywny) */}
+          {!isCatalog && (skippedCount > 0 || statusFilter === 'skipped') && (
             <button
-              onClick={onResetCategory}
-              title="Odznacz wszystkie spakowane rzeczy w tej kategorii"
-              className="px-2.5 py-1.5 rounded-xl text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 ml-1"
+              onClick={() => onStatusFilterChange('skipped')}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 ${
+                statusFilter === 'skipped'
+                  ? 'bg-slate-600 text-white border-slate-600 shadow-sm'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
             >
-              <IconReset className="w-3.5 h-3.5 text-amber-600" />
-              <span>Odznacz wszystkie</span>
+              <span>⏭️ Pominięte</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  statusFilter === 'skipped' ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {skippedCount}
+              </span>
             </button>
           )}
+
+          {/* Szybki przycisk wyczyszczenia listy od zera */}
+          {!isCatalog &&
+            (packedCount > 0 || skippedCount > 0) &&
+            onResetCategory &&
+            (statusFilter === 'packed' || statusFilter === 'skipped') && (
+              <button
+                onClick={onResetCategory}
+                title="Zacznij od nowa: odznacz spakowane i przywróć pominięte"
+                className="px-2.5 py-1.5 rounded-xl text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 ml-1"
+              >
+                <IconReset className="w-3.5 h-3.5 text-amber-600" />
+                <span>Zacznij od nowa</span>
+              </button>
+            )}
         </div>
 
         {/* Grupa 2: Wyszukiwarka + Sortowanie */}

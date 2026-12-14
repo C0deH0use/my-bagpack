@@ -1,40 +1,58 @@
 import type { Category, Person } from '../types';
+import { ALL_CATEGORY } from '../data/categories';
 import { IconReset } from './icons';
 
 interface ProgressCardProps {
-  category: Category;
+  categories: Category[];
   /** kontekst osoby (null = "Wszyscy") — czyje rzeczy właśnie pakujemy */
   person?: Person | null;
   /** lista aktywnych osób (np. Marek + Wspólne) */
   activePersons?: Person[];
   packedCount: number;
   totalCount: number;
+  /** liczba tymczasowo pominiętych rzeczy (wyłączonych z pakowania) */
+  skippedCount?: number;
   /** tryb katalogu: bez pakowania, pokazujemy tylko liczbę rzeczy */
   catalogMode?: boolean;
-  /** akcja odznaczenia wszystkich spakowanych w tej kategorii */
+  /** akcja wyczyszczenia statusów wyjazdu (spakowane + pominięte) */
   onResetCategory?: () => void;
 }
 
 export function ProgressCard({
-  category,
+  categories,
   person,
   activePersons,
   packedCount,
   totalCount,
+  skippedCount = 0,
   catalogMode = false,
   onResetCategory,
 }: ProgressCardProps) {
   const percentage = totalCount > 0 ? Math.round((packedCount / totalCount) * 100) : 0;
   const allDone = percentage === 100 && totalCount > 0;
+  const displayCategories = catalogMode ? [ALL_CATEGORY] : categories;
+  const categoriesLabel = displayCategories.map((c) => c.name).join(' + ');
 
   return (
     <section className="bg-white rounded-3xl p-5 mb-8 shadow-sm border border-slate-200/80 no-print">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-3">
         <div className="flex items-center gap-3">
-          <span className="text-3xl p-2 bg-amber-100 rounded-2xl">{category.icon}</span>
+          {displayCategories.length <= 1 ? (
+            <span className="text-3xl p-2 bg-amber-100 rounded-2xl">
+              {displayCategories[0]?.icon ?? ALL_CATEGORY.icon}
+            </span>
+          ) : (
+            <div className="flex items-center gap-1 p-2 bg-amber-100 rounded-2xl text-2xl shrink-0">
+              {displayCategories.map((c) => (
+                <span key={c.id} title={c.name}>
+                  {c.icon}
+                </span>
+              ))}
+            </div>
+          )}
           <div>
             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2 flex-wrap">
-              {category.name}
+              {categoriesLabel}
               {activePersons && activePersons.length > 0 ? (
                 <span className="inline-flex items-center gap-1.5 flex-wrap">
                   {activePersons.map((p) => (
@@ -52,9 +70,11 @@ export function ProgressCard({
             <p className="text-sm text-slate-500">
               {catalogMode
                 ? 'To baza wszystkich przedmiotów. Wybierz kategorię powyżej, aby pakować! 🎒'
-                : allDone
-                  ? ' Super! Wszystko jest spakowane! 🎉'
-                  : `Zostało jeszcze ${totalCount - packedCount} rzeczy do spakowania.`}
+                : totalCount === 0 && skippedCount > 0
+                  ? `Wszystkie rzeczy (${skippedCount}) są pominięte na ten wyjazd.`
+                  : allDone
+                    ? `Super! Wszystko jest spakowane! 🎉${skippedCount > 0 ? ` (pominięto: ${skippedCount})` : ''}`
+                    : `Zostało jeszcze ${totalCount - packedCount} rzeczy do spakowania.${skippedCount > 0 ? ` (pominięto: ${skippedCount})` : ''}`}
             </p>
           </div>
         </div>
@@ -78,15 +98,17 @@ export function ProgressCard({
             )}
           </div>
 
-          {!catalogMode && packedCount > 0 && onResetCategory && (
+          {!catalogMode && (packedCount > 0 || skippedCount > 0) && onResetCategory && (
             <button
               onClick={onResetCategory}
-              title={`Odznacz wszystkie (${packedCount}) spakowane rzeczy w kategorii ${category.name}`}
+              title={`Zacznij od zera: odznacz spakowane (${packedCount}) i przywróć pominięte (${skippedCount}) w ${
+                displayCategories.length > 1 ? 'kategoriach' : 'kategorii'
+              } ${categoriesLabel}`}
               className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold rounded-2xl transition flex items-center gap-1.5 shadow-sm hover:shadow active:scale-95 shrink-0"
             >
               <IconReset className="w-3.5 h-3.5 text-amber-600" />
-              <span className="hidden sm:inline">Odznacz spakowane</span>
-              <span className="sm:hidden">Odznacz</span>
+              <span className="hidden sm:inline">Zacznij od nowa</span>
+              <span className="sm:hidden">Od nowa</span>
             </button>
           )}
         </div>
