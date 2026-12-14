@@ -83,7 +83,6 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'rekawiczki_narciarskie_ania', name: 'Rękawiczki narciarskie dziecięce (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_narciarskie_ania.jpg' },
   { id: 'rekawiczki_rowerowe', name: 'Rękawiczki rowerowe (bez palców)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_rowerowe.jpg' },
   { id: 'softshell_koralowy', name: 'Kurtka Softshell (koralowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_koralowy.jpg' },
-  { id: 'softshell_turkusowy', name: 'Kurtka Softshell (turkusowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_turkusowy.jpg' },
   { id: 'softshell_grafitowy', name: 'Kurtka Softshell męska (grafitowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_grafitowy.jpg' },
   { id: 'peleryna_zolta', name: 'Płaszcz przeciwdeszczowy (żółty)', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_zolta.jpg' },
   { id: 'peleryna_oliwkowa', name: 'Peleryna poncho (oliwkowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_oliwkowa.jpg' },
@@ -117,9 +116,8 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'okularki_plywanie', name: 'Okularki do pływania', category: 'Basen & Pływanie', url: '/items/okularki_plywanie.jpg' },
   { id: 'maska_nurkowanie', name: 'Maska i rurka do nurkowania', category: 'Basen & Pływanie', url: '/items/maska_nurkowanie.png' },
   { id: 'klapki', name: 'Klapki basenowe / Japonki', category: 'Basen & Pływanie', url: '/items/klapki.jpg' },
-  { id: 'czepek_blekitny', name: 'Czepek basenowy błękitny', category: 'Basen & Pływanie', url: '/items/czepek_blekitny.jpg' },
-  { id: 'czepek_rozowy', name: 'Czepek basenowy różowy', category: 'Basen & Pływanie', url: '/items/czepek_rozowy.jpg' },
-  { id: 'czepek_sportowy', name: 'Czepek basenowy sportowy', category: 'Basen & Pływanie', url: '/items/czepek_sportowy.jpg' },
+  { id: 'czepek_rozowy', name: 'Czepek basenowy różowy (Ania)', category: 'Basen & Pływanie', url: '/items/czepek_rozowy.jpg' },
+  { id: 'czepek_sportowy', name: 'Czepek basenowy sportowy (Marek)', category: 'Basen & Pływanie', url: '/items/czepek_sportowy.jpg' },
 
   // ——— 🪥 Higiena & Kosmetyczka ———
   { id: 'zel_do_mycia_twarzy', name: 'Żel do mycia twarzy (dermokosmetyk)', category: 'Higiena & Kosmetyczka', url: '/items/zel_do_mycia_twarzy.jpg' },

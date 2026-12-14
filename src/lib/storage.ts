@@ -22,6 +22,26 @@ const OBSOLETE_IDS = new Set([
   '106', // Grzebień Ani (duplikat 5 Grzebień we Wspólnych)
   '305', // Stara Szczotka do włosów v1 (zastąpiona przez 145)
   '308', // Stary Grzebień v1 (zastąpiony przez 5)
+  '202', // Czapka z daszkiem (letnia) (duplikat 103)
+  '166', // Czepek różowy (scalony z 165 Czepek Ani)
+  '167', // Czepek sportowy Ani (scalony z 165 Czepek Ani)
+  '169', // Czepek basenowy wspólny (duplikat czepków osobowych)
+  '191', // Polar z misiem (sherpa) (usunięty)
+  '192', // Kamizelka polarowa (usunięty)
+  '198', // Softshell trekkingowy (turkusowy) (usunięty)
+]);
+
+const OBSOLETE_NAMES = new Set([
+  'pieprz',
+  'grzebień ze szpikulcem',
+  'szeroki grzebień',
+  'komin sportowy (buff)',
+  'elegancki szal / apaszka',
+  'czapka z daszkiem (letnia)',
+  'polar z misiem (sherpa)',
+  'kamizelka polarowa',
+  'softshell trekkingowy (turkusowy)',
+  'czepek basenowy',
 ]);
 
 /** Mapowanie wycofanych wariantów na docelowe ID (przeniesienie przypisań/ilości z pamięci) */
@@ -34,6 +54,12 @@ const MERGE_TARGET_BY_ID: Record<string, string> = {
   '106': '5',
   '308': '5',
   '305': '145',
+  '202': '103',
+  '166': '165',
+  '167': '165',
+  '191': '129',
+  '192': '129',
+  '198': '137',
 };
 
 function mergeItemProgress(target: PackingItem, source: PackingItem): void {
@@ -70,14 +96,19 @@ export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]
     }
   }
 
-  // Usuwamy pozycje wycofane lub scalone ze starych wersji lokalnych (w tym stare v1 "Szalik / Komin" ze wspólnych)
+  // Usuwamy pozycje wycofane lub scalone ze starych wersji lokalnych
   const cleanedItems = items.filter((item) => {
     if (OBSOLETE_IDS.has(item.id)) return false;
     const lowerName = item.name.trim().toLowerCase();
-    if (lowerName === 'pieprz') return false;
+    if (OBSOLETE_NAMES.has(lowerName)) return false;
     if (item.personId === 'wspolne' && lowerName === 'szalik / komin') return false;
     if (item.personId === 'wspolne' && lowerName === 'szczotka do włosów') {
       const target = byId.get('145');
+      if (target) mergeItemProgress(target, item);
+      return false;
+    }
+    if (item.personId === 'ania' && (lowerName === 'czepek różowy' || lowerName === 'czepek sportowy')) {
+      const target = byId.get('165');
       if (target) mergeItemProgress(target, item);
       return false;
     }
@@ -138,7 +169,11 @@ export function loadStoredItems(fallback: PackingItem[]): PackingItem[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === null) return fallback;
     const stored = normalizeItems(JSON.parse(raw));
-    return enrichWithDefaults(stored, fallback);
+    const enriched = enrichWithDefaults(stored, fallback);
+    if (JSON.stringify(enriched) !== raw) {
+      storeItems(enriched);
+    }
+    return enriched;
   } catch {
     return fallback;
   }
