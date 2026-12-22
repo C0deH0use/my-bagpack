@@ -43,6 +43,7 @@ const OBSOLETE_IDS = new Set([
   '190', // Woda toaletowa męska (usunięty)
   '189', // Biustonosz koronkowy (bralette) (usunięty)
   '187', // Perfumy vintage z pompką (usunięty)
+  '119', // Kurtka przeciwdeszczowa Ani (scalona z 117 Kurtka (przeciwdeszczowa))
 ]);
 
 const OBSOLETE_NAMES = new Set([
@@ -96,6 +97,7 @@ const MERGE_TARGET_BY_ID: Record<string, string> = {
   '190': '63',
   '189': '77',
   '187': '89',
+  '119': '117',
 };
 
 function mergeItemProgress(target: PackingItem, source: PackingItem): void {
