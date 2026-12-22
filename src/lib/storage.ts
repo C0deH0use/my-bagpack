@@ -172,14 +172,20 @@ export function enrichWithDefaults(
       if (fb.aiImage && (!item.aiImage || item.aiImage.startsWith('/items/'))) {
         item.aiImage = fb.aiImage;
       }
-      if (fb.svgKey && !item.svgKey) {
+      if (fb.svgKey && (!item.svgKey || (item.id === '50' && item.svgKey === 'stroje_kapielowe'))) {
         item.svgKey = fb.svgKey;
       }
       // Aktualizacja kanonicznych nazw dla domyślnych wpisów dopasowanych po ID
       if (fb.id === item.id && fb.name !== item.name) {
         item.name = fb.name;
       }
-      if (fb.emoji && (!item.emoji || item.emoji === '📦')) {
+      if (
+        fb.emoji &&
+        (!item.emoji ||
+          item.emoji === '📦' ||
+          (item.id === '50' && item.emoji === '👙') ||
+          (item.id === '46' && item.emoji === '🩳'))
+      ) {
         item.emoji = fb.emoji;
       }
       // Jeśli rzecz zyskała nowe precyzyjne kategorie w katalogu (np. narty, wycieczka_szkolna)

@@ -197,6 +197,14 @@ PROMPTS = [
         "prompt": "A pair of classic men's royal-cobalt blue cotton boxer briefs laid out flat, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: dark charcoal elastic waistband with light blue stripe, contoured front pouch seams, crisp stitching. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. Empty garment, no text, no watermark."
     },
     {
+        "filename": "kapielowki_marek.jpg",
+        "prompt": "A pair of sporty men's fitted dark navy-teal swimming trunks (męskie kąpielówki) laid out neatly front-facing, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: athletic mid-thigh fitted swim trunk cut, vibrant cyan-turquoise diagonal racing stripes on both outer sides, safety-orange leg trim piping, and a tied white-and-orange athletic drawstring bow at the front center. Bold clean dark ink outlines, smooth flat cel-shading, pure white background (#ffffff) with soft oval grey drop shadow. Empty garment, no human, no text, no watermark."
+    },
+    {
+        "filename": "guma_narciarska_marek.jpg",
+        "prompt": "A men's alpine ski racing speed suit (guma narciarska) paired side-by-side with black windstopper ski training shorts (spodenki windstopper), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Left item: full-body one-piece form-fitting speed suit with stand-up collar, front white zipper, jet-black torso/hips/thighs, white curved side torso panels and upper sleeves, and vibrant bright safety-orange forearms with thumb-loop cuffs and lower legs/calves. Right item: matte charcoal-black knee-length windstopper ski race shorts with padded side panels, full-length side zippers with bright orange zipper pulls and piping, and snap-button waist. Bold clean dark ink outlines, smooth flat cel-shading, pure white background (#ffffff) with soft horizontal grey drop shadow. Empty garments, no human, no text, no watermark."
+    },
+    {
         "filename": "majtki_ania.jpg",
         "prompt": "A cute pair of girl's pastel sky-blue cotton briefs with tiny white polka dots laid out flat, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: sunny yellow elastic waistband with a tiny yellow bow, soft cream piped leg trim. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. Empty garment, no text, no watermark."
     },
@@ -207,6 +215,14 @@ PROMPTS = [
     {
         "filename": "loki_toki.jpg",
         "prompt": "A cheerful pair of kids' handheld walkie-talkies (loki-toki) standing side by side angled in 3/4 view, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: one teal-turquoise with yellow accents and one coral-orange with sky-blue accents, stubby rubber antennas, glowing cyan LCD screens with signal bars, speaker grilles, chunky side PTT buttons, and tiny blue signal arcs above. Bold dark ink outlines, pure white background (#ffffff) with soft drop shadow. No text, no watermark."
+    },
+    {
+        "filename": "baterie_aa_aaa.jpg",
+        "prompt": "A neat set of AA and AAA batteries standing upright side by side angled in 3/4 view, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: 2 taller thicker teal-emerald and dark charcoal AA batteries on the left with copper positive caps, and 2 shorter slimmer sky-blue/amber and charcoal AAA batteries on the right with metallic caps, clean simple '+' and '-' symbols. Bold dark ink outlines, smooth cel-shading, pure white background (#ffffff) with soft oval grey drop shadow. No hands, no brand text, no watermark."
+    },
+    {
+        "filename": "ladowarka_baterii.jpg",
+        "prompt": "A compact smart 4-bay AA/AAA battery charger angled in 3/4 view, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: matte-white and dark slate-grey dock holding 2 emerald-teal AA batteries and 1 sky-blue AAA battery, with the fourth empty slot showing a silver spring contact coil, 4 LED indicator lights (3 glowing green, 1 unlit grey), embossed lightning icon on front, and short USB-C cable peeking from the side. Bold dark ink outlines, smooth cel-shading, pure white background (#ffffff) with soft oval grey drop shadow. No brand text, no watermark."
     },
 
     # Grupa D: Ubrania i Akcesoria dla Ani

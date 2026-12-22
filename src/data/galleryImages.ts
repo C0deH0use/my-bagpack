@@ -96,6 +96,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
 
   // ——— ❄️ Odzież termiczna ———
   { id: 'odziez_termiczna_marek', name: 'Odzież termiczna męska (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/odziez_termiczna_marek.jpg' },
+  { id: 'guma_narciarska_marek', name: 'Guma narciarska i spodenki windstopper (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/guma_narciarska_marek.jpg' },
   { id: 'odziez_termiczna_aga', name: 'Odzież termiczna damska (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/odziez_termiczna_aga.jpg' },
   { id: 'odziez_termiczna_ania', name: 'Odzież termiczna dziewczęca (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/odziez_termiczna_ania.jpg' },
 
@@ -112,6 +113,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'klapki', name: 'Klapki basenowe / Japonki', category: 'Basen & Pływanie', url: '/items/klapki.jpg' },
   { id: 'czepek_rozowy', name: 'Czepek basenowy różowy (Ania)', category: 'Basen & Pływanie', url: '/items/czepek_rozowy.jpg' },
   { id: 'czepek_sportowy', name: 'Czepek basenowy sportowy (Marek)', category: 'Basen & Pływanie', url: '/items/czepek_sportowy.jpg' },
+  { id: 'kapielowki_marek', name: 'Kąpielówki męskie (Marek)', category: 'Basen & Pływanie', url: '/items/kapielowki_marek.jpg' },
 
   // ——— 🪥 Higiena & Kosmetyczka ———
   { id: 'zel_do_mycia_twarzy', name: 'Żel do mycia twarzy (dermokosmetyk)', category: 'Higiena & Kosmetyczka', url: '/items/zel_do_mycia_twarzy.jpg' },
@@ -131,6 +133,8 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'ladowarka_usbc_gan', name: 'Ładowarka wieloportowa GaN', category: 'Elektronika & Kable', url: '/items/ladowarka_usbc_gan.jpg' },
   { id: 'kabel_usbc', name: 'Kabel USB-C w oplocie', category: 'Elektronika & Kable', url: '/items/kabel_usbc.jpg' },
   { id: 'ladowarka_apple_watch', name: 'Ładowarka Apple Watch', category: 'Elektronika & Kable', url: '/items/ladowarka_apple_watch.jpg' },
+  { id: 'baterie_aa_aaa', name: 'Baterie AA/AAA', category: 'Elektronika & Kable', url: '/items/baterie_aa_aaa.jpg' },
+  { id: 'ladowarka_baterii', name: 'Ładowarka do baterii AA/AAA', category: 'Elektronika & Kable', url: '/items/ladowarka_baterii.jpg' },
 
   // ——— 👶 Niemowlę & Dziecko ———
   { id: 'kocyk_tymek', name: 'Kocyk niemowlęcy ażurowy (Tymek)', category: 'Niemowlę & Dziecko', url: '/items/kocyk_tymek.jpg' },
