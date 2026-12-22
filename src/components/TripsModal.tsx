@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PackingItem, TripPreset } from '../types';
 import { CATEGORIES } from '../data/categories';
-import { ALL_PERSONS, ALL_PERSONS_ID, FAMILY_MEMBERS, SHARED_PERSON, SHARED_PERSON_ID, personById } from '../data/persons';
+import { ALL_PERSONS, FAMILY_MEMBERS, SHARED_PERSON, personById } from '../data/persons';
 import { SVG_DRAWINGS } from '../data/svgDrawings';
 import { getItemImageUrl } from '../lib/imageUrl';
-import { buildTripShareUrl, snapshotViewToTripData, type TripPresetFormValues } from '../lib/trips';
+import {
+  ALL_FAMILY_MEMBER_IDS,
+  buildTripShareUrl,
+  formatTripPersonsLabel,
+  isItemInPersonScope,
+  snapshotViewToTripData,
+  type TripPresetFormValues,
+} from '../lib/trips';
 import { IconCheck, IconClose, IconCopy, IconEdit, IconLink, IconPlus, IconReset, IconTrash } from './icons';
 
 const TRIP_EMOJIS = ['🧳', '🏖️', '⛰️', '⛷️', '🚲', '🏕️', '✈️', '🚗', '🏊‍♀️', '🎒', '🌳', '🏙️', '🎄', '☀️', '❄️'];
@@ -15,7 +22,7 @@ interface TripsModalProps {
   activeTripId: string | null;
   items: PackingItem[];
   currentCategoryIds: string[];
-  currentPersonId: string;
+  currentPersonIds: string[];
   currentIncludeShared: boolean;
   cloudConnected: boolean;
   initialMode?: 'list' | 'snapshot' | 'edit';
@@ -33,35 +40,13 @@ type EditorFilter = 'all' | 'included' | 'skipped';
 
 const clampQty = (n: number) => Math.min(99, Math.max(1, Math.round(n)));
 
-function isItemInPersonScope(item: PackingItem, personId: string, includeShared: boolean): boolean {
-  if (personId === ALL_PERSONS_ID) {
-    return includeShared || item.personId !== SHARED_PERSON_ID;
-  }
-  if (personId === 'none') {
-    return includeShared && item.personId === SHARED_PERSON_ID;
-  }
-  return item.personId === personId || (includeShared && item.personId === SHARED_PERSON_ID);
-}
-
-function getPersonLabel(personId: string, includeShared: boolean): string {
-  if (personId === ALL_PERSONS_ID) {
-    return includeShared ? '👥 Wszyscy' : '👥 Rodzina (bez wspólnych)';
-  }
-  if (personId === 'none') {
-    return includeShared ? '🧳 Tylko wspólne' : '— Brak osób';
-  }
-  const member = FAMILY_MEMBERS.find((p) => p.id === personId);
-  if (!member) return '👥 Wszyscy';
-  return includeShared ? `${member.icon} ${member.name} + Wspólne` : `${member.icon} ${member.name}`;
-}
-
 export function TripsModal({
   open,
   trips,
   activeTripId,
   items,
   currentCategoryIds,
-  currentPersonId,
+  currentPersonIds,
   currentIncludeShared,
   cloudConnected,
   initialMode = 'list',
@@ -84,7 +69,7 @@ export function TripsModal({
   const [icon, setIcon] = useState('🧳');
   const [notes, setNotes] = useState('');
   const [categoryIds, setCategoryIds] = useState<string[]>(['wyjazd']);
-  const [personId, setPersonId] = useState<string>(ALL_PERSONS_ID);
+  const [personIds, setPersonIds] = useState<string[]>(ALL_FAMILY_MEMBER_IDS);
   const [includeShared, setIncludeShared] = useState<boolean>(true);
   const [skippedSet, setSkippedSet] = useState<Set<string>>(new Set());
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -102,16 +87,16 @@ export function TripsModal({
     setEditorFilter('all');
 
     if (fromSnapshot) {
-      const snap = snapshotViewToTripData(items, currentCategoryIds, currentPersonId, currentIncludeShared);
+      const snap = snapshotViewToTripData(items, currentCategoryIds, currentPersonIds, currentIncludeShared);
       setCategoryIds(snap.categoryIds);
-      setPersonId(snap.personId);
+      setPersonIds(snap.personIds);
       setIncludeShared(snap.includeShared);
       setSkippedSet(new Set(snap.skippedItemIds));
       setQuantities(snap.quantities);
     } else {
       const safeCats = currentCategoryIds.length > 0 ? [...currentCategoryIds] : ['wyjazd'];
       setCategoryIds(safeCats);
-      setPersonId(ALL_PERSONS_ID);
+      setPersonIds(ALL_FAMILY_MEMBER_IDS);
       setIncludeShared(true);
       setSkippedSet(new Set());
       const defaultQtys: Record<string, number> = {};
@@ -134,7 +119,7 @@ export function TripsModal({
     setIcon(trip.icon);
     setNotes(trip.notes ?? '');
     setCategoryIds([...trip.categoryIds]);
-    setPersonId(trip.personId);
+    setPersonIds([...trip.personIds]);
     setIncludeShared(trip.includeShared);
     setSkippedSet(new Set(trip.skippedItemIds));
     setQuantities({ ...trip.quantities });
@@ -165,9 +150,9 @@ export function TripsModal({
     return items.filter(
       (item) =>
         item.categoryIds.some((c) => catSet.has(c)) &&
-        isItemInPersonScope(item, personId, includeShared),
+        isItemInPersonScope(item, personIds, includeShared),
     );
-  }, [items, categoryIds, personId, includeShared]);
+  }, [items, categoryIds, personIds, includeShared]);
 
   const filteredEditorItems = useMemo(() => {
     const q = editorSearch.trim().toLowerCase();
@@ -200,6 +185,25 @@ export function TripsModal({
         return prev.length > 1 ? prev.filter((c) => c !== catId) : prev;
       }
       return [...prev, catId];
+    });
+  };
+
+  const toggleEditorPerson = (memberId: string) => {
+    setPersonIds((prev) => {
+      if (prev.includes(memberId)) {
+        const next = prev.filter((id) => id !== memberId);
+        // Nie pozwalamy na całkowicie pusty zakres (brak osób i brak wspólnych)
+        if (next.length === 0 && !includeShared) return prev;
+        return next;
+      }
+      return FAMILY_MEMBERS.map((m) => m.id).filter((id) => id === memberId || prev.includes(id));
+    });
+  };
+
+  const toggleEditorShared = () => {
+    setIncludeShared((prev) => {
+      if (prev && personIds.length === 0) return prev;
+      return !prev;
     });
   };
 
@@ -247,7 +251,7 @@ export function TripsModal({
       icon,
       notes: notes.trim() || undefined,
       categoryIds: categoryIds.length > 0 ? categoryIds : ['wyjazd'],
-      personId,
+      personIds: personIds.length > 0 || includeShared ? personIds : ALL_FAMILY_MEMBER_IDS,
       includeShared,
       skippedItemIds: [...skippedSet],
       quantities: cleanQuantities,
@@ -269,10 +273,10 @@ export function TripsModal({
   };
 
   const handleOverwriteFromCurrent = (trip: TripPreset) => {
-    const snap = snapshotViewToTripData(items, currentCategoryIds, currentPersonId, currentIncludeShared);
+    const snap = snapshotViewToTripData(items, currentCategoryIds, currentPersonIds, currentIncludeShared);
     if (
       !window.confirm(
-        `Nadpisać szablon „${trip.name}” bieżącym wyborem kategorii, osoby, pominięć (${snap.skippedItemIds.length}) i ilości?`,
+        `Nadpisać szablon „${trip.name}” bieżącym wyborem kategorii, osób (${formatTripPersonsLabel(snap.personIds, snap.includeShared)}), pominięć (${snap.skippedItemIds.length}) i ilości?`,
       )
     ) {
       return;
@@ -307,7 +311,7 @@ export function TripsModal({
     const catSet = new Set(trip.categoryIds);
     const skipped = new Set(trip.skippedItemIds);
     const inScope = items.filter(
-      (i) => i.categoryIds.some((c) => catSet.has(c)) && isItemInPersonScope(i, trip.personId, trip.includeShared),
+      (i) => i.categoryIds.some((c) => catSet.has(c)) && isItemInPersonScope(i, trip.personIds, trip.includeShared),
     );
     const skippedCount = inScope.filter((i) => skipped.has(i.id)).length;
     const includedCount = inScope.length - skippedCount;
@@ -478,7 +482,7 @@ export function TripsModal({
                                 </span>
                               ))}
                               <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg border bg-slate-100 text-slate-600 border-slate-200">
-                                {getPersonLabel(trip.personId, trip.includeShared)}
+                                {formatTripPersonsLabel(trip.personIds, trip.includeShared)}
                               </span>
                             </div>
 
@@ -563,58 +567,49 @@ export function TripsModal({
           /* EDYTOR SZABLONU */
           <>
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
-              {/* Nazwa + ikonka */}
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Nazwa wyjazdu / szablonu
-                  </label>
+              {/* Nazwa wyjazdu + podgląd wybranej ikony */}
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Nazwa wyjazdu / szablonu
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className="w-11 h-11 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-2xl shrink-0"
+                    title="Wybrana ikona wyjazdu"
+                  >
+                    {icon}
+                  </div>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="np. Chorwacja 2026, Weekend w górach, Narty..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800 text-sm font-semibold"
+                    className="flex-1 min-w-0 px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800 text-sm font-semibold"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Ikona</label>
-                  <div className="flex items-center gap-1.5 flex-wrap max-w-[220px] sm:max-w-[260px]">
-                    {TRIP_EMOJIS.slice(0, 8).map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => setIcon(emoji)}
-                        className={`w-9 h-9 rounded-xl border text-lg flex items-center justify-center transition cursor-pointer ${
-                          icon === emoji
-                            ? 'bg-indigo-100 border-indigo-500 ring-2 ring-indigo-300'
-                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               </div>
 
-              {/* Dodatkowe ikonki */}
-              <div className="flex items-center gap-1.5 flex-wrap -mt-2">
-                {TRIP_EMOJIS.slice(8).map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setIcon(emoji)}
-                    className={`w-8 h-8 rounded-lg border text-base flex items-center justify-center transition cursor-pointer ${
-                      icon === emoji
-                        ? 'bg-indigo-100 border-indigo-500 ring-2 ring-indigo-300'
-                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
+              {/* Wybór ikony — wszystkie ikonki w jednym równym rzędzie */}
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Ikona</label>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {TRIP_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setIcon(emoji)}
+                      aria-pressed={icon === emoji}
+                      className={`w-9 h-9 rounded-xl border text-lg flex items-center justify-center transition cursor-pointer ${
+                        icon === emoji
+                          ? 'bg-indigo-100 border-indigo-500 ring-2 ring-indigo-300 scale-105 shadow-xs'
+                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Plan / itinerarium */}
@@ -677,20 +672,25 @@ export function TripsModal({
                 </div>
               </div>
 
-              {/* Osoba + wspólne */}
+              {/* Uczestnicy + wspólne (multiselect) */}
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
-                  Domyślny widok osoby
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold uppercase text-slate-500">
+                    Kto jedzie / czyje rzeczy uwzględnić
+                  </label>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {formatTripPersonsLabel(personIds, includeShared)}
+                  </span>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
-                      setPersonId(ALL_PERSONS_ID);
+                      setPersonIds(ALL_FAMILY_MEMBER_IDS);
                       setIncludeShared(true);
                     }}
                     className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                      personId === ALL_PERSONS_ID
+                      personIds.length === FAMILY_MEMBERS.length && includeShared
                         ? 'bg-slate-700 text-white border-slate-700'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
@@ -698,35 +698,38 @@ export function TripsModal({
                     <span>{ALL_PERSONS.icon}</span>
                     <span>{ALL_PERSONS.name}</span>
                   </button>
-                  {FAMILY_MEMBERS.map((member) => (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => setPersonId(member.id)}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                        personId === member.id
-                          ? `${member.color} ring-2 ring-indigo-400`
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span>{member.icon}</span>
-                      <span>{member.name}</span>
-                    </button>
-                  ))}
+                  {FAMILY_MEMBERS.map((member) => {
+                    const selected = personIds.includes(member.id);
+                    return (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => toggleEditorPerson(member.id)}
+                        aria-pressed={selected}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                          selected
+                            ? `${member.color} ring-2 ring-indigo-500 shadow-sm`
+                            : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:text-slate-700'
+                        }`}
+                      >
+                        <span>{member.icon}</span>
+                        <span>{member.name}</span>
+                        {selected && (
+                          <span className="w-3.5 h-3.5 rounded-full bg-indigo-600 text-white flex items-center justify-center ml-0.5">
+                            <IconCheck className="w-2.5 h-2.5" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
-                    onClick={() => {
-                      if (personId === 'none') {
-                        setPersonId(ALL_PERSONS_ID);
-                        setIncludeShared(true);
-                      } else {
-                        setIncludeShared((prev) => !prev);
-                      }
-                    }}
+                    onClick={toggleEditorShared}
+                    aria-pressed={includeShared}
                     className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                       includeShared
                         ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
-                        : 'bg-white text-slate-400 border-dashed border-slate-300'
+                        : 'bg-white text-slate-400 border-dashed border-slate-300 hover:text-slate-600'
                     }`}
                   >
                     <span>{SHARED_PERSON.icon}</span>

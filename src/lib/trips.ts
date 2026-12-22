@@ -1,9 +1,12 @@
 import type { PackingItem, TripPreset } from '../types';
 import { CATEGORIES } from '../data/categories';
-import { ALL_PERSONS_ID, FAMILY_MEMBERS } from '../data/persons';
+import { ALL_PERSONS_ID, FAMILY_MEMBERS, SHARED_PERSON, SHARED_PERSON_ID } from '../data/persons';
 
 const VALID_CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
-const VALID_PERSON_IDS = new Set([ALL_PERSONS_ID, 'none', ...FAMILY_MEMBERS.map((p) => p.id)]);
+const FAMILY_MEMBER_IDS = FAMILY_MEMBERS.map((p) => p.id);
+const VALID_FAMILY_MEMBER_IDS = new Set(FAMILY_MEMBER_IDS);
+
+export const ALL_FAMILY_MEMBER_IDS: string[] = [...FAMILY_MEMBER_IDS];
 
 const clampQty = (n: number) => Math.min(99, Math.max(1, Math.round(n)));
 
@@ -12,10 +15,35 @@ export interface TripPresetFormValues {
   icon: string;
   notes?: string;
   categoryIds: string[];
-  personId: string;
+  personIds: string[];
   includeShared: boolean;
   skippedItemIds: string[];
   quantities: Record<string, number>;
+}
+
+/** Sprawdza czy rzecz należy do wybranego zestawu osób (+ opcjonalnie rzeczy wspólnych). */
+export function isItemInPersonScope(
+  item: PackingItem,
+  personIds: string[],
+  includeShared: boolean,
+): boolean {
+  if (item.personId === SHARED_PERSON_ID) return includeShared;
+  return personIds.includes(item.personId);
+}
+
+/** Czytelna etykieta uczestników wyjazdu do list i potwierdzeń. */
+export function formatTripPersonsLabel(personIds: string[], includeShared: boolean): string {
+  const members = FAMILY_MEMBERS.filter((p) => personIds.includes(p.id));
+  const isAllFamily = members.length === FAMILY_MEMBERS.length;
+
+  if (isAllFamily) {
+    return includeShared ? '👥 Wszyscy' : '👥 Rodzina (bez wspólnych)';
+  }
+  if (members.length === 0) {
+    return includeShared ? `${SHARED_PERSON.icon} Tylko wspólne` : '— Brak osób';
+  }
+  const names = members.map((m) => `${m.icon} ${m.name}`).join(' + ');
+  return includeShared ? `${names} + ${SHARED_PERSON.icon} Wspólne` : names;
 }
 
 /** Sprawdza czy lista kategorii szablonu zawiera poprawne ID; jeśli nie, wraca do ['wyjazd']. */
@@ -25,9 +53,24 @@ function sanitizeCategoryIds(raw: unknown): string[] {
   return unique.length > 0 ? unique : ['wyjazd'];
 }
 
-function sanitizePersonId(raw: unknown): string {
-  if (typeof raw === 'string' && VALID_PERSON_IDS.has(raw)) return raw;
-  return ALL_PERSONS_ID;
+/** Normalizuje tablicę uczestników oraz migruje starsze pole `personId`. */
+function sanitizePersonIds(rawPersonIds: unknown, legacyPersonId: unknown, includeShared: boolean): string[] {
+  if (Array.isArray(rawPersonIds)) {
+    const valid = new Set(
+      rawPersonIds.filter((p): p is string => typeof p === 'string' && VALID_FAMILY_MEMBER_IDS.has(p)),
+    );
+    const ordered = FAMILY_MEMBER_IDS.filter((id) => valid.has(id));
+    if (ordered.length > 0 || includeShared) return ordered;
+    return [...FAMILY_MEMBER_IDS];
+  }
+
+  if (typeof legacyPersonId === 'string') {
+    if (legacyPersonId === ALL_PERSONS_ID) return [...FAMILY_MEMBER_IDS];
+    if (legacyPersonId === 'none') return includeShared ? [] : [...FAMILY_MEMBER_IDS];
+    if (VALID_FAMILY_MEMBER_IDS.has(legacyPersonId)) return [legacyPersonId];
+  }
+
+  return [...FAMILY_MEMBER_IDS];
 }
 
 function sanitizeQuantities(raw: unknown): Record<string, number> {
@@ -50,7 +93,7 @@ export function normalizeTrips(raw: unknown): TripPreset[] {
 
   raw.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') return;
-    const obj = entry as Partial<TripPreset>;
+    const obj = entry as Partial<TripPreset> & { personId?: unknown };
     if (typeof obj.name !== 'string' || !obj.name.trim()) return;
 
     let id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `trip-${Date.now()}-${index}`;
@@ -64,6 +107,7 @@ export function normalizeTrips(raw: unknown): TripPreset[] {
       : [];
 
     const notes = typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim() : undefined;
+    const includeShared = typeof obj.includeShared === 'boolean' ? obj.includeShared : true;
 
     result.push({
       id,
@@ -71,8 +115,8 @@ export function normalizeTrips(raw: unknown): TripPreset[] {
       icon: typeof obj.icon === 'string' && obj.icon.trim() ? obj.icon.trim() : '🧳',
       ...(notes ? { notes } : {}),
       categoryIds: sanitizeCategoryIds(obj.categoryIds),
-      personId: sanitizePersonId(obj.personId),
-      includeShared: typeof obj.includeShared === 'boolean' ? obj.includeShared : true,
+      personIds: sanitizePersonIds(obj.personIds, obj.personId, includeShared),
+      includeShared,
       skippedItemIds,
       quantities: sanitizeQuantities(obj.quantities),
       createdAt: typeof obj.createdAt === 'string' && obj.createdAt ? obj.createdAt : now,
@@ -85,9 +129,9 @@ export function normalizeTrips(raw: unknown): TripPreset[] {
 
 /**
  * Zwraca nową listę rzeczy po zastosowaniu szablonu wyjazdu:
- * - dla kategorii z szablonu nadpisuje pominięcia (`skippedIn`) i ilości (`quantities`),
- * - rzeczy poza kategoriami szablonu pozostają nietknięte,
- * - jeśli `clearPacked === true`, odznacza również spakowanie w kategoriach szablonu.
+ * - zmienia wyłącznie rzeczy należące do kategorii ORAZ uczestników szablonu,
+ * - rzeczy innych osób i spoza kategorii pozostają nietknięte,
+ * - jeśli `clearPacked === true`, odznacza również spakowanie w zakresie szablonu.
  */
 export function applyTripPresetToItems(
   items: PackingItem[],
@@ -99,6 +143,7 @@ export function applyTripPresetToItems(
   const clearPacked = Boolean(options.clearPacked);
 
   return items.map((item) => {
+    if (!isItemInPersonScope(item, preset.personIds, preset.includeShared)) return item;
     const affectedCats = item.categoryIds.filter((c) => targetCatSet.has(c));
     if (affectedCats.length === 0) return item;
 
@@ -138,31 +183,25 @@ export function applyTripPresetToItems(
 }
 
 /**
- * Zbiera bieżący stan wybranych kategorii/osoby jako dane do nowego lub aktualizowanego szablonu.
+ * Zbiera bieżący stan wybranych kategorii i osób jako dane do nowego lub aktualizowanego szablonu.
  */
 export function snapshotViewToTripData(
   items: PackingItem[],
   categoryIds: string[],
-  personId: string,
+  personIds: string[],
   includeShared: boolean,
-): Pick<TripPresetFormValues, 'categoryIds' | 'personId' | 'includeShared' | 'skippedItemIds' | 'quantities'> {
+): Pick<TripPresetFormValues, 'categoryIds' | 'personIds' | 'includeShared' | 'skippedItemIds' | 'quantities'> {
   const safeCats = categoryIds.length > 0 ? [...categoryIds] : ['wyjazd'];
+  const validSet = new Set(personIds.filter((id) => VALID_FAMILY_MEMBER_IDS.has(id)));
+  const orderedPersonIds = FAMILY_MEMBER_IDS.filter((id) => validSet.has(id));
+  const safePersonIds = orderedPersonIds.length > 0 || includeShared ? orderedPersonIds : [...FAMILY_MEMBER_IDS];
   const skippedItemIds: string[] = [];
   const quantities: Record<string, number> = {};
 
   for (const item of items) {
     const activeCats = safeCats.filter((c) => item.categoryIds.includes(c));
     if (activeCats.length === 0) continue;
-
-    // Czy rzecz jest w bieżącym kontekście osoby?
-    const inPersonScope =
-      personId === ALL_PERSONS_ID
-        ? includeShared || item.personId !== 'wspolne'
-        : personId === 'none'
-          ? includeShared && item.personId === 'wspolne'
-          : item.personId === personId || (includeShared && item.personId === 'wspolne');
-
-    if (!inPersonScope) continue;
+    if (!isItemInPersonScope(item, safePersonIds, includeShared)) continue;
 
     const itemSkipped = item.skippedIn ?? [];
     if (activeCats.every((c) => itemSkipped.includes(c))) {
@@ -177,7 +216,7 @@ export function snapshotViewToTripData(
 
   return {
     categoryIds: safeCats,
-    personId,
+    personIds: safePersonIds,
     includeShared,
     skippedItemIds,
     quantities,

@@ -33,8 +33,8 @@ export interface TripPreset {
   notes?: string;
   /** kategorie aktywowane po zastosowaniu szablonu */
   categoryIds: string[];
-  /** kontekst osoby ('wszyscy' | 'marek' | 'aga' | 'ania' | 'tymek' | 'none') */
-  personId: string;
+  /** uczestnicy wyjazdu (id członków rodziny z FAMILY_MEMBERS; pusta tablica = tylko wspólne) */
+  personIds: string[];
   /** czy dołączać rzeczy wspólne */
   includeShared: boolean;
   /** identyfikatory rzeczy POMINIĘTYCH w tym szablonie (reszta z wybranych kategorii = brana) */
