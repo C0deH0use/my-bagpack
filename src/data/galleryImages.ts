@@ -9,7 +9,6 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   // ——— ☕ Termosy & Naczynia termiczne & Biwak ———
   { id: 'bidon', name: 'Bidon turystyczny / rowerowy', category: 'Termosy & Kuchnia', url: '/items/bidon.jpg' },
   { id: 'termos', name: 'Termos turystyczny', category: 'Termosy & Kuchnia', url: '/items/termos.jpg' },
-  { id: 'termos_obiadowy', name: 'Termos obiadowy na zupę', category: 'Termosy & Kuchnia', url: '/items/termos_obiadowy.jpg' },
   { id: 'kubek_termiczny', name: 'Kubek termiczny z ustnikiem', category: 'Termosy & Kuchnia', url: '/items/kubek_termiczny.jpg' },
   { id: 'menazka', name: 'Menażka turystyczna (zestaw biwakowy)', category: 'Termosy & Kuchnia', url: '/items/menazka.jpg' },
 
@@ -17,8 +16,6 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'scyzoryk', name: 'Scyzoryk turystyczny (wielofunkcyjny)', category: 'Akcesoria & Narzędzia', url: '/items/scyzoryk.jpg' },
   { id: 'otwieracz_do_wina', name: 'Otwieracz do wina (trybuszon)', category: 'Akcesoria & Narzędzia', url: '/items/otwieracz_do_wina.jpg' },
   { id: 'korkociag_motylkowy', name: 'Korkociąg skrzydełkowy (motylkowy)', category: 'Akcesoria & Narzędzia', url: '/items/korkociag_motylkowy.jpg' },
-  { id: 'korkociag_drewniany', name: 'Korkociąg tradycyjny (T-bar)', category: 'Akcesoria & Narzędzia', url: '/items/korkociag_drewniany.jpg' },
-  { id: 'korkociag_kelnerski', name: 'Korkociąg kelnerski (dwustopniowy)', category: 'Akcesoria & Narzędzia', url: '/items/korkociag_kelnerski.jpg' },
 
   // ——— 💡 Oświetlenie & Lampki ———
   { id: 'lampka_czolowka', name: 'Lampka czołówka (outdoor)', category: 'Oświetlenie & Biwak', url: '/items/lampka_czolowka.jpg' },
@@ -28,7 +25,6 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   // ——— 🩹 Apteczka & Pierwsza pomoc ———
   { id: 'lekarstwa', name: 'Apteczka / leki podręczne', category: 'Apteczka & Zdrowie', url: '/items/lekarstwa.jpg' },
   { id: 'bandaze', name: 'Bandaże medyczne (rolka)', category: 'Apteczka & Zdrowie', url: '/items/bandaze.jpg' },
-  { id: 'bandaz_elastyczny', name: 'Bandaż elastyczny z zapinkami', category: 'Apteczka & Zdrowie', url: '/items/bandaz_elastyczny.jpg' },
   { id: 'bandaz_kompres', name: 'Kompres gazowy opatrunkowy', category: 'Apteczka & Zdrowie', url: '/items/bandaz_kompres.jpg' },
 
   // ——— 🧺 Pranie & Ogień & Gospodarcze ———
@@ -36,11 +32,9 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'proszek_pudelko', name: 'Proszek do prania (pudełko z miarką)', category: 'Gospodarcze', url: '/items/proszek_pudelko.jpg' },
   { id: 'proszek_plyn', name: 'Płyn do prania (butelka)', category: 'Gospodarcze', url: '/items/proszek_plyn.jpg' },
   { id: 'zapalniczka_czerwona', name: 'Zapalniczka piezoelektryczna', category: 'Gospodarcze', url: '/items/zapalniczka_czerwona.jpg' },
-  { id: 'zapalniczka_metalowa', name: 'Zapalniczka benzynowa metalowa', category: 'Gospodarcze', url: '/items/zapalniczka_metalowa.jpg' },
 
   // ——— 🛌 Śpiwory & Biwak ———
   { id: 'koc_czarny', name: 'Koc czarny (polarowy)', category: 'Biwak & Turystyka', url: '/items/koc_czarny.jpg' },
-  { id: 'koc_pleciony', name: 'Koc w kratę (pled wełniany)', category: 'Biwak & Turystyka', url: '/items/koc_pleciony.jpg' },
   { id: 'koc_plazowy', name: 'Koc plażowy / piknikowy (z rączką)', category: 'Biwak & Turystyka', url: '/items/koc_plazowy.jpg' },
   { id: 'spiwor_mumia', name: 'Śpiwór trekkingowy (mumia)', category: 'Biwak & Turystyka', url: '/items/spiwor_mumia.jpg' },
   { id: 'spiwor_koldra', name: 'Śpiwór turystyczny (kołdra)', category: 'Biwak & Turystyka', url: '/items/spiwor_koldra.jpg' },

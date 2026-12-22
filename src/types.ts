@@ -15,6 +15,34 @@ export interface PackingItem {
   emoji: string;
   /** obrazek AI (data URL) wygenerowany przez Gemini — pokazywany zamiast SVG/emoji */
   aiImage?: string;
+  /** true = rzecz dodana ręcznie przez użytkownika (trwale zachowywana przy resecie do domyślnych) */
+  isCustom?: boolean;
+}
+
+/**
+ * Szablon / plan wyjazdu — zestaw gotowych ustawień (kategorie, osoba,
+ * które rzeczy brać / pominąć oraz ilości), który można zapisać w jednym miejscu
+ * i zastosować jednym kliknięciem na dowolnym urządzeniu.
+ */
+export interface TripPreset {
+  id: string;
+  name: string;
+  /** ikonka wyjazdu (emoji) */
+  icon: string;
+  /** opcjonalny krótki plan / itinerarium wyjazdu */
+  notes?: string;
+  /** kategorie aktywowane po zastosowaniu szablonu */
+  categoryIds: string[];
+  /** kontekst osoby ('wszyscy' | 'marek' | 'aga' | 'ania' | 'tymek' | 'none') */
+  personId: string;
+  /** czy dołączać rzeczy wspólne */
+  includeShared: boolean;
+  /** identyfikatory rzeczy POMINIĘTYCH w tym szablonie (reszta z wybranych kategorii = brana) */
+  skippedItemIds: string[];
+  /** docelowe ilości dla rzeczy (klucz = item.id) */
+  quantities: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Category {

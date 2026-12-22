@@ -1,5 +1,6 @@
-import type { PackingItem } from '../types';
+import type { PackingItem, TripPreset } from '../types';
 import { normalizeItems } from './items';
+import { normalizeTrips } from './trips';
 
 /**
  * Pamięć w chmurze = tajny GitHub Gist z plikiem `moj-plecaczek.json`.
@@ -26,11 +27,22 @@ export interface GistRevision {
   change_status?: { total?: number; additions?: number; deletions?: number };
 }
 
+export interface CloudData {
+  items: PackingItem[];
+  customItems?: PackingItem[];
+  trips?: TripPreset[];
+  updatedAt: string;
+}
+
 interface CloudPayload {
   app: string;
   schema?: number;
   updatedAt: string;
   items: PackingItem[];
+  /** Własne rzeczy użytkownika — trwale oddzielone od katalogu domyślnego */
+  customItems?: PackingItem[];
+  /** Zapisane szablony / plany wyjazdów */
+  trips?: TripPreset[];
 }
 
 interface GistFile {
@@ -133,16 +145,31 @@ export async function deleteCloudGist(): Promise<void> {
   }
 }
 
-function buildPayload(items: PackingItem[]): string {
+function buildPayload(
+  items: PackingItem[],
+  customItems?: PackingItem[],
+  trips?: TripPreset[],
+): string {
   const updatedAt = new Date().toISOString();
   setLocalUpdatedAt(updatedAt);
-  const payload: CloudPayload = { app: 'Mój Plecaczek', schema: SCHEMA_VERSION, updatedAt, items };
+  const payload: CloudPayload = {
+    app: 'Mój Plecaczek',
+    schema: SCHEMA_VERSION,
+    updatedAt,
+    items,
+    ...(customItems ? { customItems } : {}),
+    ...(trips ? { trips } : {}),
+  };
   return JSON.stringify(payload, null, 2);
 }
 
-/** Zapisuje listę w chmurze; przy pierwszym zapisie tworzy nową chmurkę. */
-export async function pushItemsToCloud(items: PackingItem[]): Promise<void> {
-  const content = buildPayload(items);
+/** Zapisuje listę, własne rzeczy i szablony wyjazdów w chmurze; przy pierwszym zapisie tworzy nową chmurkę. */
+export async function pushItemsToCloud(
+  items: PackingItem[],
+  customItems?: PackingItem[],
+  trips?: TripPreset[],
+): Promise<void> {
+  const content = buildPayload(items, customItems, trips);
   const gistId = getGistId();
 
   if (!gistId) {
@@ -165,12 +192,12 @@ export async function pushItemsToCloud(items: PackingItem[]): Promise<void> {
 }
 
 /**
- * Pobiera listę z chmury, ale tylko jeśli jest NOWSZA niż lokalna
- * i zapisana w aktualnym formacie danych (schema).
+ * Pobiera dane z chmury, ale tylko jeśli są NOWSZE niż lokalne
+ * i zapisane w aktualnym formacie danych (schema).
  * Zwraca null, gdy lokalna wersja jest aktualniejsza, chmurka jest pusta
  * albo ma stary format — wtedy najbliższy zapis nadpisze chmurkę.
  */
-export async function pullItemsFromCloud(): Promise<PackingItem[] | null> {
+export async function pullItemsFromCloud(): Promise<CloudData | null> {
   const gist = await ghFetch<GistResponse>(`/gists/${getGistId()}`);
   const file = gist.files?.[GIST_FILENAME];
   if (!file?.content) return null;
@@ -182,7 +209,14 @@ export async function pullItemsFromCloud(): Promise<PackingItem[] | null> {
   const remoteAt = data.updatedAt ?? '';
   if (remoteAt && remoteAt > getLocalUpdatedAt()) {
     setLocalUpdatedAt(remoteAt);
-    return normalizeItems(data.items);
+    return {
+      items: normalizeItems(data.items),
+      customItems: Array.isArray(data.customItems)
+        ? normalizeItems(data.customItems).map((i) => ({ ...i, isCustom: true }))
+        : undefined,
+      trips: Array.isArray(data.trips) ? normalizeTrips(data.trips) : undefined,
+      updatedAt: remoteAt,
+    };
   }
   return null;
 }
@@ -193,8 +227,8 @@ export async function fetchCloudHistory(): Promise<GistRevision[]> {
   return gist.history ?? [];
 }
 
-/** Pobiera rzeczy z konkretnej wersji chmurki. */
-export async function fetchRevisionItems(versionSha: string): Promise<{ items: PackingItem[]; updatedAt: string }> {
+/** Pobiera rzeczy (oraz własne rzeczy i szablony, jeśli istnieją) z konkretnej wersji chmurki. */
+export async function fetchRevisionItems(versionSha: string): Promise<CloudData> {
   const rev = await ghFetch<GistResponse>(`/gists/${getGistId()}/${versionSha}`);
   const file = rev.files?.[GIST_FILENAME];
   if (!file?.content) throw new Error('brak danych w tej wersji');
@@ -202,5 +236,12 @@ export async function fetchRevisionItems(versionSha: string): Promise<{ items: P
   const data = JSON.parse(file.content) as Partial<CloudPayload>;
   if (!Array.isArray(data.items)) throw new Error('brak danych w tej wersji');
 
-  return { items: normalizeItems(data.items), updatedAt: data.updatedAt ?? new Date().toISOString() };
+  return {
+    items: normalizeItems(data.items),
+    customItems: Array.isArray(data.customItems)
+      ? normalizeItems(data.customItems).map((i) => ({ ...i, isCustom: true }))
+      : undefined,
+    trips: Array.isArray(data.trips) ? normalizeTrips(data.trips) : undefined,
+    updatedAt: data.updatedAt ?? new Date().toISOString(),
+  };
 }

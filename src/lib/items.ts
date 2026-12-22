@@ -16,6 +16,7 @@ interface LegacyItem {
   emoji?: unknown;
   quantity?: unknown;
   aiImage?: unknown;
+  isCustom?: unknown;
 }
 
 const clampQty = (n: number) => Math.min(99, Math.max(1, Math.round(n)));
@@ -51,6 +52,7 @@ export function normalizeItems(raw: unknown): PackingItem[] {
       svgKey: typeof legacy.svgKey === 'string' ? legacy.svgKey : '',
       emoji: typeof legacy.emoji === 'string' ? legacy.emoji : '📦',
       ...(typeof legacy.aiImage === 'string' && legacy.aiImage ? { aiImage: legacy.aiImage } : {}),
+      ...(legacy.isCustom === true ? { isCustom: true } : {}),
     });
   });
 
@@ -153,6 +155,7 @@ function mergeSameNameItems(items: PackingItem[]): PackingItem[] {
     if (!existing.svgKey && item.svgKey) existing.svgKey = item.svgKey;
     if (existing.emoji === '📦' && item.emoji !== '📦') existing.emoji = item.emoji;
     if (!existing.aiImage && item.aiImage) existing.aiImage = item.aiImage;
+    if (item.isCustom) existing.isCustom = true;
   }
 
   return [...byName.values()];

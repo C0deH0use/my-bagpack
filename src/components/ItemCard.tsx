@@ -127,6 +127,15 @@ export function ItemCard({
             </span>
           )}
 
+          {item.isCustom && (
+            <span
+              className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200"
+              title="Własna rzecz — trwale zachowana poza katalogiem domyślnym"
+            >
+              ✨ Własna
+            </span>
+          )}
+
           {catalogMode ? (
             <span
               className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${

@@ -14,10 +14,14 @@ import { EmptyState } from './components/EmptyState';
 import { ItemModal } from './components/ItemModal';
 import { CatalogPickerModal } from './components/CatalogPickerModal';
 import { ViewFilterBar, type SortOption, type StatusFilter } from './components/ViewFilterBar';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type ImportPayload } from './components/SettingsModal';
 import { HistoryModal } from './components/HistoryModal';
+import { TripsModal } from './components/TripsModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ConfettiCanvas, type ConfettiHandle } from './components/ConfettiCanvas';
+import { snapshotViewToTripData } from './lib/trips';
+
+const ACTIVE_TRIP_KEY = 'mpc_active_trip_id';
 
 export default function App() {
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(['wyjazd']);
@@ -35,11 +39,48 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [tripsOpen, setTripsOpen] = useState(false);
+  const [tripsModalMode, setTripsModalMode] = useState<'list' | 'snapshot' | 'edit'>('list');
+  const [tripsEditId, setTripsEditId] = useState<string | null>(null);
+  const [activeTripId, setActiveTripId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(ACTIVE_TRIP_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [toast, setToast] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<PackingItem | null>(null);
   const [celebration, setCelebration] = useState<{ categories: Category[]; persons: Person[] } | null>(null);
   const confettiRef = useRef<ConfettiHandle>(null);
+  const urlTripHandledRef = useRef(false);
 
   const list = usePackingList();
+
+  const activeTrip = useMemo(
+    () => (activeTripId ? list.trips.find((t) => t.id === activeTripId) ?? null : null),
+    [activeTripId, list.trips],
+  );
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const persistActiveTripId = (id: string | null) => {
+    setActiveTripId(id);
+    try {
+      if (id) localStorage.setItem(ACTIVE_TRIP_KEY, id);
+      else localStorage.removeItem(ACTIVE_TRIP_KEY);
+    } catch {
+      // ignorujemy w trybie prywatnym
+    }
+  };
 
   const selectedCategories = useMemo(
     () => CATEGORIES.filter((c) => selectedCategoryIds.includes(c.id)),
@@ -432,8 +473,11 @@ export default function App() {
     }
   };
 
-  const handleImport = (items: PackingItem[]) => {
-    list.replaceAll(normalizeItems(items));
+  const handleImport = (payload: ImportPayload) => {
+    list.replaceAll(normalizeItems(payload.items), {
+      customItems: payload.customItems ? normalizeItems(payload.customItems) : undefined,
+      trips: payload.trips,
+    });
     playSound('check');
   };
 
@@ -441,6 +485,81 @@ export default function App() {
     await list.restoreRevision(versionSha);
     playSound('check');
   };
+
+  const openTripsModal = (mode: 'list' | 'snapshot' | 'edit' = 'list', editTripId: string | null = null) => {
+    setTripsModalMode(mode);
+    setTripsEditId(editTripId);
+    setTripsOpen(true);
+  };
+
+  const handleApplyTrip = (tripId: string, options: { clearPacked?: boolean } = {}) => {
+    const applied = list.applyTrip(tripId, options);
+    if (!applied) return;
+    setIsCatalog(false);
+    setSelectedCategoryIds(applied.categoryIds.length > 0 ? [...applied.categoryIds] : ['wyjazd']);
+    setCurrentPersonId(applied.personId);
+    setIncludeShared(applied.includeShared);
+    setStatusFilter('all');
+    persistActiveTripId(applied.id);
+    playSound('check');
+    showToast(`${applied.icon} Załadowano szablon „${applied.name}”`);
+  };
+
+  const handleUpdateActiveTripFromCurrent = () => {
+    if (!activeTrip) return;
+    const snap = snapshotViewToTripData(list.items, selectedCategoryIds, currentPersonId, includeShared);
+    if (
+      !window.confirm(
+        `Zapisać bieżące ustawienia (kategorie, osoba, pominięcia: ${snap.skippedItemIds.length}, ilości) do szablonu „${activeTrip.name}”?`,
+      )
+    ) {
+      return;
+    }
+    list.updateTrip(activeTrip.id, {
+      name: activeTrip.name,
+      icon: activeTrip.icon,
+      notes: activeTrip.notes,
+      ...snap,
+    });
+    showToast(`💾 Zaktualizowano szablon „${activeTrip.name}”`);
+  };
+
+  const handleDeleteTrip = (id: string) => {
+    list.deleteTrip(id);
+    if (activeTripId === id) persistActiveTripId(null);
+  };
+
+  // Obsługa linku ?trip=<id> po zakończeniu pierwszego pobrania z chmury
+  useEffect(() => {
+    if (urlTripHandledRef.current || !list.initialSyncDone) return;
+    const params = new URLSearchParams(window.location.search);
+    const tripIdFromUrl = params.get('trip');
+    if (!tripIdFromUrl) {
+      urlTripHandledRef.current = true;
+      return;
+    }
+    urlTripHandledRef.current = true;
+    const exists = list.trips.some((t) => t.id === tripIdFromUrl);
+    if (exists) {
+      const applied = list.applyTrip(tripIdFromUrl, { clearPacked: false });
+      if (applied) {
+        setIsCatalog(false);
+        setSelectedCategoryIds(applied.categoryIds.length > 0 ? [...applied.categoryIds] : ['wyjazd']);
+        setCurrentPersonId(applied.personId);
+        setIncludeShared(applied.includeShared);
+        setStatusFilter('all');
+        persistActiveTripId(applied.id);
+        showToast(`${applied.icon} Otwarto szablon „${applied.name}” z linku`);
+      }
+    } else {
+      showToast('Nie znaleziono szablonu z linku — połącz chmurkę GitHub, aby pobrać szablony.');
+    }
+    // czyścimy ?trip= z paska adresu, aby odświeżenie nie nadpisywało późniejszych ręcznych zmian
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('trip');
+    window.history.replaceState({}, '', cleanUrl.toString());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.initialSyncDone]);
 
   return (
     <div className="min-h-screen text-slate-800 pb-12">
@@ -470,7 +589,9 @@ export default function App() {
 
       <Header
         syncStatus={list.syncStatus}
+        tripsCount={list.trips.length}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenTrips={() => openTripsModal('list')}
         onOpenHistory={() => setHistoryOpen(true)}
         onReset={handleReset}
         onAdd={openAddModal}
@@ -494,6 +615,107 @@ export default function App() {
           onSelectPerson={handleSelectPerson}
           onToggleShared={handleToggleShared}
         />
+
+        {/* Pasek aktywnego szablonu / szybki dostęp do planów wyjazdów */}
+        <section className="mb-4 no-print">
+          {activeTrip ? (
+            <div className="bg-amber-50/90 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xl shrink-0">{activeTrip.icon}</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 bg-amber-200/70 px-1.5 py-0.5 rounded-md">
+                      Aktywny szablon
+                    </span>
+                    <span className="text-sm font-bold text-slate-800 truncate">{activeTrip.name}</span>
+                  </div>
+                  {activeTrip.notes && (
+                    <p className="text-[11px] text-slate-600 truncate max-w-xl" title={activeTrip.notes}>
+                      {activeTrip.notes}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleUpdateActiveTripFromCurrent}
+                  className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold transition cursor-pointer"
+                >
+                  💾 Zaktualizuj szablon
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openTripsModal('edit', activeTrip.id)}
+                  className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+                >
+                  ✏️ Edytuj
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openTripsModal('list')}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-200/80 hover:bg-amber-300/80 text-amber-950 text-xs font-bold transition cursor-pointer"
+                >
+                  🗺️ Wszystkie ({list.trips.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => persistActiveTripId(null)}
+                  title="Ukryj pasek aktywnego szablonu (nie zmienia listy rzeczy)"
+                  className="w-7 h-7 rounded-xl bg-white/70 hover:bg-white text-slate-500 hover:text-slate-700 text-xs font-bold flex items-center justify-center transition cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                  Szablony wyjazdów:
+                </span>
+                {list.trips.slice(0, 4).map((trip) => (
+                  <button
+                    key={trip.id}
+                    type="button"
+                    onClick={() => handleApplyTrip(trip.id)}
+                    className="px-2.5 py-1 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                  >
+                    <span>{trip.icon}</span>
+                    <span>{trip.name}</span>
+                  </button>
+                ))}
+                {list.trips.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => openTripsModal('list')}
+                    className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer"
+                  >
+                    +{list.trips.length - 4} więcej
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!isCatalog && (
+                  <button
+                    type="button"
+                    onClick={() => openTripsModal('snapshot')}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition cursor-pointer"
+                  >
+                    📸 Zapisz widok jako szablon
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openTripsModal('list')}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition cursor-pointer"
+                >
+                  🗺️ Zarządzaj ({list.trips.length})
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
 
         <ProgressCard
           categories={selectedCategories}
@@ -639,12 +861,34 @@ export default function App() {
         open={settingsOpen}
         cloudConnected={list.cloudConnected}
         items={list.items}
+        customItems={list.customItems}
+        trips={list.trips}
         onClose={() => setSettingsOpen(false)}
         onConnect={list.connectCloud}
         onDisconnect={list.disconnectCloud}
         onImport={handleImport}
         onResetToDefaults={list.resetToDefaults}
         onDeleteCloud={list.deleteCloud}
+      />
+
+      <TripsModal
+        open={tripsOpen}
+        trips={list.trips}
+        activeTripId={activeTripId}
+        items={list.items}
+        currentCategoryIds={selectedCategoryIds}
+        currentPersonId={currentPersonId}
+        currentIncludeShared={includeShared}
+        cloudConnected={list.cloudConnected}
+        initialMode={tripsModalMode}
+        initialEditTripId={tripsEditId}
+        onClose={() => setTripsOpen(false)}
+        onCreateTrip={list.createTrip}
+        onUpdateTrip={list.updateTrip}
+        onDuplicateTrip={list.duplicateTrip}
+        onDeleteTrip={handleDeleteTrip}
+        onApplyTrip={handleApplyTrip}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <HistoryModal
@@ -655,9 +899,22 @@ export default function App() {
         onRestore={handleRestore}
       />
 
+      {/* Lekki komunikat (toast) po zastosowaniu/zapisaniu szablonu */}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 bg-slate-900/90 text-white text-sm font-bold rounded-2xl shadow-xl backdrop-blur-sm no-print bounce-in max-w-[92vw] text-center">
+          {toast}
+        </div>
+      )}
+
       <ImageLightboxModal
-        item={previewItem}
+        item={previewItem ? list.items.find((i) => i.id === previewItem.id) ?? previewItem : null}
         owner={previewItem ? personById(previewItem.personId) : null}
+        selectedCategories={selectedCategories}
+        catalogMode={isCatalog}
+        onEdit={(item) => {
+          setPreviewItem(null);
+          openEditModal(item);
+        }}
         onClose={() => setPreviewItem(null)}
       />
     </div>

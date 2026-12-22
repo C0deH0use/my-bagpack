@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ConnectResult, PackingItem } from '../types';
+import type { ConnectResult, PackingItem, TripPreset } from '../types';
 import { getGistId, getToken } from '../lib/gist';
 import { AI_FEATURE_ENABLED, isAiConfigured, readAiConfig, saveAiConfig } from '../lib/ai/config';
 import { hasFreshToken, minutesLeft, signInWithGoogle, signOutFromGoogle } from '../lib/ai/googleOAuth';
 import { IconClose } from './icons';
 
+export interface ImportPayload {
+  items: PackingItem[];
+  customItems?: PackingItem[];
+  trips?: TripPreset[];
+}
+
 interface SettingsModalProps {
   open: boolean;
   cloudConnected: boolean;
   items: PackingItem[];
+  customItems: PackingItem[];
+  trips: TripPreset[];
   onClose: () => void;
   onConnect: (token: string, joinGistId: string) => Promise<ConnectResult>;
   onDisconnect: () => void;
-  onImport: (items: PackingItem[]) => void;
+  onImport: (payload: ImportPayload) => void;
   onResetToDefaults: () => Promise<void>;
   onDeleteCloud: () => Promise<void>;
 }
@@ -26,6 +34,8 @@ export function SettingsModal({
   open,
   cloudConnected,
   items,
+  customItems,
+  trips,
   onClose,
   onConnect,
   onDisconnect,
@@ -125,8 +135,8 @@ export function SettingsModal({
   const handleResetToDefaults = async () => {
     const confirmed = window.confirm(
       cloudConnected
-        ? 'Czy na pewno chcesz przywrócić stan początkowy (czystą wersję)?\n\nSpowoduje to nadpisanie listy w tej przeglądarce ORAZ w Twojej chmurze domyślnym katalogiem przedmiotów i nowym układem kategorii (Wyjazd, Lato, Zima, Narty, Rower, Basen, Wycieczka szkolna, Spacer).\n\nDotychczasowe wersje w historii chmury pozostaną zachowane.'
-        : 'Czy na pewno chcesz przywrócić stan początkowy (czystą wersję)?\n\nSpowoduje to nadpisanie listy w tej przeglądarce domyślnym katalogiem przedmiotów i nowym układem kategorii.',
+        ? 'Czy na pewno chcesz przywrócić katalog domyślny do czystej wersji?\n\nSpowoduje to zresetowanie listy fabrycznej (Wyjazd, Lato, Zima, Narty, Rower, Basen, Wycieczka szkolna, Spacer) i odznaczenie spakowania.\n\nTwoje własne dodane rzeczy oraz zapisane szablony wyjazdów ZOSTANĄ ZACHOWANE. Dotychczasowe wersje w historii chmury również pozostaną.'
+        : 'Czy na pewno chcesz przywrócić katalog domyślny do czystej wersji?\n\nTwoje własne dodane rzeczy oraz zapisane szablony wyjazdów ZOSTANĄ ZACHOWANE.',
     );
     if (!confirmed) return;
 
@@ -176,7 +186,13 @@ export function SettingsModal({
   };
 
   const handleExport = () => {
-    const payload = { app: 'Mój Plecaczek', exportedAt: new Date().toISOString(), items };
+    const payload = {
+      app: 'Mój Plecaczek',
+      exportedAt: new Date().toISOString(),
+      items,
+      customItems,
+      trips,
+    };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -192,9 +208,13 @@ export function SettingsModal({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const data = JSON.parse(String(reader.result)) as { items?: PackingItem[] };
+        const data = JSON.parse(String(reader.result)) as Partial<ImportPayload>;
         if (!Array.isArray(data.items)) throw new Error('zły format pliku');
-        onImport(data.items);
+        onImport({
+          items: data.items,
+          customItems: Array.isArray(data.customItems) ? data.customItems : undefined,
+          trips: Array.isArray(data.trips) ? data.trips : undefined,
+        });
         onClose();
       } catch (err) {
         setMessage({
@@ -221,9 +241,18 @@ export function SettingsModal({
 
         <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-3 mb-4 text-xs text-indigo-800 leading-relaxed">
           Lista zapisuje się sama w tej przeglądarce. Po wklejeniu <b>tokenu GitHub</b> aplikacja{' '}
-          <b>sama znajdzie albo utworzy</b> Waszą chmurkę — lista będzie taka sama na telefonie i komputerze, a w
-          zakładce <b>Historia</b> przywrócisz każdą starszą wersję. Na drugim urządzeniu wystarczy wkleić{' '}
+          <b>sama znajdzie albo utworzy</b> Waszą chmurkę (tajny GitHub Gist) — lista, własne rzeczy i{' '}
+          <b>szablony wyjazdów</b> będą takie same na telefonie i komputerze, a w zakładce{' '}
+          <b>Historia</b> przywrócisz każdą starszą wersję. Na drugim urządzeniu wystarczy wkleić{' '}
           <b>ten sam token</b>.
+          <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-bold">
+            <span className="px-2 py-0.5 rounded-lg bg-white/80 border border-indigo-200">
+              ✨ Własne rzeczy: {customItems.length}
+            </span>
+            <span className="px-2 py-0.5 rounded-lg bg-white/80 border border-indigo-200">
+              🗺️ Szablony wyjazdów: {trips.length}
+            </span>
+          </div>
         </div>
 
         <div className="space-y-4">
@@ -315,7 +344,8 @@ export function SettingsModal({
               Reset i czysta wersja
             </label>
             <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">
-              Przydatne, gdy chcesz zacząć od zera z nowym układem 8 kategorii i zresetować zapisane kopie do wersji fabrycznej.
+              Przydatne, gdy chcesz zacząć od zera z nowym układem 8 kategorii i zresetować katalog domyślny.{' '}
+              <b>Własne dodane rzeczy i szablony wyjazdów zostają zachowane.</b>
             </p>
 
             <div className="flex flex-col gap-2">

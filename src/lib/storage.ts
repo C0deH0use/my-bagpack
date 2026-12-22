@@ -1,7 +1,10 @@
-import type { PackingItem } from '../types';
+import type { PackingItem, TripPreset } from '../types';
 import { normalizeItems } from './items';
+import { normalizeTrips } from './trips';
 
 const STORAGE_KEY = 'kids_packing_list_data_v3';
+const CUSTOM_ITEMS_STORAGE_KEY = 'kids_packing_list_custom_items_v1';
+const TRIPS_STORAGE_KEY = 'kids_packing_list_trips_v1';
 
 const OBSOLETE_IDS = new Set([
   '18',  // Pieprz (scalony z 27 Sól, pieprz i przyprawy)
@@ -29,6 +32,17 @@ const OBSOLETE_IDS = new Set([
   '191', // Polar z misiem (sherpa) (usunięty)
   '192', // Kamizelka polarowa (usunięty)
   '198', // Softshell trekkingowy (turkusowy) (usunięty)
+  '203', // Bandaż elastyczny z zapinkami (usunięty)
+  '170', // Tabletki do zmywarki (usunięty)
+  '171', // Opakowanie kapsułek do zmywarki (usunięty)
+  '172', // Koc w kratę (pled) (usunięty)
+  '207', // Korkociąg tradycyjny (T-bar) (usunięty)
+  '213', // Korkociąg kelnerski (dwustopniowy) (usunięty)
+  '208', // Termos obiadowy (food jar) (usunięty)
+  '201', // Zapalniczka metalowa (benzynowa) (usunięty)
+  '190', // Woda toaletowa męska (usunięty)
+  '189', // Biustonosz koronkowy (bralette) (usunięty)
+  '187', // Perfumy vintage z pompką (usunięty)
 ]);
 
 const OBSOLETE_NAMES = new Set([
@@ -42,6 +56,17 @@ const OBSOLETE_NAMES = new Set([
   'kamizelka polarowa',
   'softshell trekkingowy (turkusowy)',
   'czepek basenowy',
+  'bandaż elastyczny z zapinkami',
+  'tabletki do zmywarki',
+  'opakowanie kapsułek do zmywarki',
+  'koc w kratę (pled)',
+  'korkociąg tradycyjny (t-bar)',
+  'korkociąg kelnerski (dwustopniowy)',
+  'termos obiadowy (food jar)',
+  'zapalniczka metalowa (benzynowa)',
+  'woda toaletowa męska',
+  'biustonosz koronkowy (bralette)',
+  'perfumy vintage z pompką',
 ]);
 
 /** Mapowanie wycofanych wariantów na docelowe ID (przeniesienie przypisań/ilości z pamięci) */
@@ -60,6 +85,17 @@ const MERGE_TARGET_BY_ID: Record<string, string> = {
   '191': '129',
   '192': '129',
   '198': '137',
+  '203': '2',
+  '170': '6',
+  '171': '6',
+  '172': '7',
+  '207': '17',
+  '213': '17',
+  '208': '30',
+  '201': '33',
+  '190': '63',
+  '189': '77',
+  '187': '89',
 };
 
 function mergeItemProgress(target: PackingItem, source: PackingItem): void {
@@ -85,7 +121,11 @@ function mergeItemProgress(target: PackingItem, source: PackingItem): void {
  * 5. Uzupełnia brakujący `svgKey` oraz emoji jeśli w zapisie było zastępcze '📦'.
  * 6. Dołącza nowo dodane pozycje z katalogu domyślnego (np. szlafrok, termos obiadowy).
  */
-export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]): PackingItem[] {
+export function enrichWithDefaults(
+  items: PackingItem[],
+  fallback: PackingItem[],
+  customItems: PackingItem[] = [],
+): PackingItem[] {
   const byId = new Map(items.map((item) => [item.id, item]));
   for (const item of items) {
     const targetId = MERGE_TARGET_BY_ID[item.id];
@@ -96,8 +136,9 @@ export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]
     }
   }
 
-  // Usuwamy pozycje wycofane lub scalone ze starych wersji lokalnych
+  // Usuwamy pozycje wycofane lub scalone ze starych wersji lokalnych (nigdy nie usuwamy własnych rzeczy)
   const cleanedItems = items.filter((item) => {
+    if (item.isCustom) return true;
     if (OBSOLETE_IDS.has(item.id)) return false;
     const lowerName = item.name.trim().toLowerCase();
     if (OBSOLETE_NAMES.has(lowerName)) return false;
@@ -119,6 +160,9 @@ export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]
   const fallbackByName = new Map(fallback.map((f) => [`${f.personId}\u0000${f.name.trim().toLowerCase()}`, f]));
 
   for (const item of cleanedItems) {
+    // Rzeczy dodane ręcznie przez użytkownika zachowują swoją nazwę, grafikę i kategorie
+    if (item.isCustom) continue;
+
     const fb =
       fallbackById.get(item.id) ??
       fallbackByName.get(`${item.personId}\u0000${item.name.trim().toLowerCase()}`);
@@ -157,19 +201,50 @@ export function enrichWithDefaults(items: PackingItem[], fallback: PackingItem[]
 
   const storedIds = new Set(cleanedItems.map((i) => i.id));
   const storedKeys = new Set(cleanedItems.map((i) => `${i.personId}\u0000${i.name.trim().toLowerCase()}`));
-  const newItems = fallback.filter(
+  const newDefaults = fallback.filter(
     (fb) => !storedIds.has(fb.id) && !storedKeys.has(`${fb.personId}\u0000${fb.name.trim().toLowerCase()}`)
   );
 
-  return newItems.length > 0 ? [...cleanedItems, ...newItems] : cleanedItems;
+  const result = newDefaults.length > 0 ? [...cleanedItems, ...newDefaults] : cleanedItems;
+
+  // Dopilnuj, żeby wszystkie rzeczy z trwałego rejestru customItems znajdowały się na liście
+  if (customItems.length > 0) {
+    const existingIds = new Set(result.map((i) => i.id));
+    const missingCustom = customItems
+      .filter((c) => !existingIds.has(c.id))
+      .map((c) => ({ ...c, isCustom: true }));
+    if (missingCustom.length > 0) {
+      return [...result, ...missingCustom];
+    }
+  }
+
+  return result;
+}
+
+/** Wyciąga własne rzeczy użytkownika (oznaczone `isCustom` lub spoza katalogu domyślnego). */
+export function extractCustomItems(items: PackingItem[], defaults: PackingItem[]): PackingItem[] {
+  const defaultIds = new Set(defaults.map((d) => d.id));
+  return items
+    .filter((item) => {
+      if (item.isCustom) return true;
+      if (defaultIds.has(item.id)) return false;
+      if (OBSOLETE_IDS.has(item.id)) return false;
+      const lowerName = item.name.trim().toLowerCase();
+      if (OBSOLETE_NAMES.has(lowerName)) return false;
+      return true;
+    })
+    .map((item) => (item.isCustom ? item : { ...item, isCustom: true }));
 }
 
 export function loadStoredItems(fallback: PackingItem[]): PackingItem[] {
   try {
+    const customItems = loadStoredCustomItems();
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return fallback;
+    if (raw === null) {
+      return customItems.length > 0 ? [...fallback, ...customItems] : fallback;
+    }
     const stored = normalizeItems(JSON.parse(raw));
-    const enriched = enrichWithDefaults(stored, fallback);
+    const enriched = enrichWithDefaults(stored, fallback, customItems);
     if (JSON.stringify(enriched) !== raw) {
       storeItems(enriched);
     }
@@ -184,5 +259,42 @@ export function storeItems(items: PackingItem[]): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
     // np. tryb prywatny — lista dalej działa w pamięci
+  }
+}
+
+export function loadStoredCustomItems(): PackingItem[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_ITEMS_STORAGE_KEY);
+    if (raw === null) return [];
+    return normalizeItems(JSON.parse(raw)).map((item) => ({ ...item, isCustom: true }));
+  } catch {
+    return [];
+  }
+}
+
+export function storeCustomItems(items: PackingItem[]): void {
+  try {
+    const flagged = items.map((item) => ({ ...item, isCustom: true }));
+    localStorage.setItem(CUSTOM_ITEMS_STORAGE_KEY, JSON.stringify(flagged));
+  } catch {
+    // np. tryb prywatny
+  }
+}
+
+export function loadStoredTrips(): TripPreset[] {
+  try {
+    const raw = localStorage.getItem(TRIPS_STORAGE_KEY);
+    if (raw === null) return [];
+    return normalizeTrips(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function storeTrips(trips: TripPreset[]): void {
+  try {
+    localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(trips));
+  } catch {
+    // np. tryb prywatny
   }
 }

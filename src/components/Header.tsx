@@ -1,5 +1,5 @@
 import type { SyncStatus } from '../types';
-import { IconHistory, IconPlus, IconPrint, IconReset } from './icons';
+import { IconHistory, IconPlus, IconPrint, IconReset, IconTrip } from './icons';
 
 const SYNC_META: Record<SyncStatus, { dot: string; label: string; pulse: boolean }> = {
   local: { dot: 'bg-slate-400', label: 'Tylko to urządzenie', pulse: false },
@@ -11,13 +11,23 @@ const SYNC_META: Record<SyncStatus, { dot: string; label: string; pulse: boolean
 
 interface HeaderProps {
   syncStatus: SyncStatus;
+  tripsCount?: number;
   onOpenSettings: () => void;
+  onOpenTrips: () => void;
   onOpenHistory: () => void;
   onReset: () => void;
   onAdd: () => void;
 }
 
-export function Header({ syncStatus, onOpenSettings, onOpenHistory, onReset, onAdd }: HeaderProps) {
+export function Header({
+  syncStatus,
+  tripsCount = 0,
+  onOpenSettings,
+  onOpenTrips,
+  onOpenHistory,
+  onReset,
+  onAdd,
+}: HeaderProps) {
   const sync = SYNC_META[syncStatus];
 
   return (
@@ -41,6 +51,19 @@ export function Header({ syncStatus, onOpenSettings, onOpenHistory, onReset, onA
           >
             <span className={`sync-dot ${sync.dot} ${sync.pulse ? 'sync-pulse' : ''}`} />
             <span>{sync.label}</span>
+          </button>
+          <button
+            onClick={onOpenTrips}
+            title="Szablony i plany wyjazdów"
+            className="px-3 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5"
+          >
+            <IconTrip className="w-4 h-4" />
+            <span className="hidden sm:inline">Wyjazdy</span>
+            {tripsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-900 text-[10px] font-black leading-none">
+                {tripsCount}
+              </span>
+            )}
           </button>
           <button
             onClick={onOpenHistory}
