@@ -396,6 +396,26 @@ export function usePackingList() {
     [commit],
   );
 
+  /** Przywraca wszystkie pominięte rzeczy w podanych kategoriach (bez odznaczania spakowanych). */
+  const restoreSkipped = useCallback(
+    (categoryIds: string | string[]): PackingItem[] => {
+      const targetIds = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
+      const restoreAll = targetIds.includes('all');
+      return commit(
+        itemsRef.current.map((item) => {
+          if (!item.skippedIn || item.skippedIn.length === 0) return item;
+          const nextSkipped = restoreAll ? [] : item.skippedIn.filter((c) => !targetIds.includes(c));
+          if (nextSkipped.length === item.skippedIn.length) return item;
+          const updated: PackingItem = { ...item };
+          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
+          else delete updated.skippedIn;
+          return updated;
+        }),
+      );
+    },
+    [commit],
+  );
+
   /** Podmienia całą listę (import z pliku, przywracanie z historii). */
   const replaceAll = useCallback(
     (
@@ -740,6 +760,7 @@ export function usePackingList() {
     unassignCategories,
     deleteItem,
     resetCategory,
+    restoreSkipped,
     replaceAll,
     createTrip,
     updateTrip,
