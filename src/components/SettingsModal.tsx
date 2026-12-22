@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ConnectResult, PackingItem, TripPreset } from '../types';
+import { REPO_CUSTOM_ITEM_IDS } from '../data/defaultItems';
 import { getGistId, getToken } from '../lib/gist';
+import {
+  buildCustomItemsIssueExport,
+  formatCustomItemsJson,
+  GITHUB_REPO_URL,
+} from '../lib/githubRepo';
 import { AI_FEATURE_ENABLED, isAiConfigured, readAiConfig, saveAiConfig } from '../lib/ai/config';
 import { hasFreshToken, minutesLeft, signInWithGoogle, signOutFromGoogle } from '../lib/ai/googleOAuth';
 import { IconClose } from './icons';
@@ -50,6 +56,8 @@ export function SettingsModal({
   const [busy, setBusy] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [exportAllCustom, setExportAllCustom] = useState(false);
+  const [repoMessage, setRepoMessage] = useState<Message | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Obrazki AI: konfiguracja Google (Client ID + Project ID — publiczne, nie sekrety)
@@ -66,6 +74,8 @@ export function SettingsModal({
     setGistIdState(getGistId());
     setJoinId('');
     setMessage(null);
+    setRepoMessage(null);
+    setExportAllCustom(false);
     setBusy(false);
     const aiConfig = readAiConfig();
     setAiClientId(aiConfig.clientId);
@@ -183,6 +193,69 @@ export function SettingsModal({
     } finally {
       setDeleteBusy(false);
     }
+  };
+
+  const pendingRepoItems = customItems.filter((item) => !REPO_CUSTOM_ITEM_IDS.has(item.id));
+  const repoExportItems = exportAllCustom ? customItems : pendingRepoItems;
+
+  const handleOpenRepoIssue = async () => {
+    if (repoExportItems.length === 0) {
+      setRepoMessage({
+        text: 'Wszystkie własne rzeczy są już zapisane w repozytorium (zaznacz „Wszystkie własne”, jeśli chcesz zaktualizować istniejące).',
+        isError: false,
+      });
+      return;
+    }
+
+    const result = buildCustomItemsIssueExport(repoExportItems);
+
+    if (result.needsClipboardPaste) {
+      try {
+        await navigator.clipboard.writeText(result.json);
+        setRepoMessage({
+          text:
+            result.inlineImageCount > 0
+              ? 'Skopiowano JSON ze zdjęciami do schowka! W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V) i kliknij Create — GitHub Action zapisze też obrazki w `public/items/`.'
+              : 'Skopiowano JSON do schowka (lista była za duża na URL). W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V) i kliknij Create.',
+          isError: false,
+        });
+      } catch {
+        setRepoMessage({
+          text: 'Nie udało się automatycznie skopiować — kliknij „Kopiuj JSON” i wklej go do otwartego Issue.',
+          isError: true,
+        });
+      }
+    } else {
+      setRepoMessage({
+        text: 'Otwarto gotowe Issue na GitHubie — zaloguj się (jeśli trzeba) i kliknij Create. GitHub Action dopisze rzeczy do `src/data/customItems.json` i przebuduje stronę.',
+        isError: false,
+      });
+    }
+
+    window.open(result.url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCopyCustomItemsJson = async () => {
+    if (repoExportItems.length === 0) return;
+    const json = formatCustomItemsJson(repoExportItems);
+    try {
+      await navigator.clipboard.writeText(json);
+      setRepoMessage({ text: `Skopiowano JSON (${repoExportItems.length} rzeczy) 📋`, isError: false });
+    } catch {
+      setRepoMessage({ text: 'Nie udało się skopiować do schowka — użyj „Pobierz JSON”.', isError: true });
+    }
+  };
+
+  const handleDownloadCustomItemsJson = () => {
+    if (repoExportItems.length === 0) return;
+    const json = formatCustomItemsJson(repoExportItems);
+    const blob = new Blob([json + '\n'], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'customItems.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setRepoMessage({ text: 'Pobrano plik customItems.json ⬇️', isError: false });
   };
 
   const handleExport = () => {
@@ -336,6 +409,83 @@ export function SettingsModal({
             >
               Odłącz chmurę
             </button>
+          </div>
+
+          {/* Sekcja: Zapis własnych rzeczy do repozytorium GitHub (bez tokenu) */}
+          <div className="border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-xs font-bold uppercase text-slate-500">
+                🐙 Zapis w repozytorium GitHub (bez tokenu)
+              </label>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                nowe: {pendingRepoItems.length}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 mb-3 leading-relaxed">
+              Otwiera gotowe <b>GitHub Issue</b> na Twoim koncie (bez zapisywania żadnego tokenu w przeglądarce). Jeśli
+              ustawisz sekret <code className="text-[10px] bg-slate-100 px-1 rounded">GEMINI_API_KEY</code> w repozytorium,
+              workflow najpierw <b>pokaże podgląd grafiki AI w komentarzu Issue</b> — po wpisaniu <b>/ok</b> dopisze rzecz
+              do <code className="text-[10px] bg-slate-100 px-1 rounded">src/data/customItems.json</code> (a obrazek do{' '}
+              <code className="text-[10px] bg-slate-100 px-1 rounded">public/items/</code>) i przebuduje GitHub Pages.
+              Inny komentarz wygeneruje nową wersję z Twoimi uwagami.
+            </p>
+
+            {customItems.length > 0 && pendingRepoItems.length !== customItems.length && (
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 mb-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={exportAllCustom}
+                  onChange={(e) => setExportAllCustom(e.target.checked)}
+                  className="w-4 h-4 rounded accent-indigo-600"
+                />
+                <span>Uwzględnij wszystkie własne ({customItems.length}) zamiast tylko nowych ({pendingRepoItems.length})</span>
+              </label>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void handleOpenRepoIssue()}
+                disabled={repoExportItems.length === 0}
+                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white font-semibold rounded-xl text-xs shadow-sm transition cursor-pointer"
+              >
+                🐙 Wyślij do GitHub przez Issue ({repoExportItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyCustomItemsJson()}
+                disabled={repoExportItems.length === 0}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer"
+              >
+                📋 Kopiuj JSON
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadCustomItemsJson}
+                disabled={repoExportItems.length === 0}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer"
+              >
+                ⬇️ Pobierz JSON
+              </button>
+            </div>
+
+            {repoMessage && (
+              <p className={`text-xs font-semibold mt-2 leading-relaxed ${repoMessage.isError ? 'text-rose-600' : 'text-emerald-700'}`}>
+                {repoMessage.text}
+              </p>
+            )}
+
+            <p className="text-[10px] text-slate-400 mt-2">
+              Plik docelowy:{' '}
+              <a
+                href={`${GITHUB_REPO_URL}/blob/main/src/data/customItems.json`}
+                target="_blank"
+                rel="noreferrer"
+                className="underline hover:text-slate-600"
+              >
+                src/data/customItems.json
+              </a>
+            </p>
           </div>
 
           {/* Sekcja: Reset i czysta wersja */}

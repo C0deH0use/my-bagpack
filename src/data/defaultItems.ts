@@ -1,4 +1,5 @@
 import type { PackingItem } from '../types';
+import repoCustomItemsRaw from './customItems.json';
 
 /** Skrót do tworzenia wpisów: klucze assignments = kategorie, wartości = ilości */
 function item(
@@ -238,3 +239,38 @@ export const DEFAULT_ITEMS: PackingItem[] = [
   item('163', 'tymek', 'Wiaderko do kąpieli', '', '🪣', {wyjazd: 1}),
   item('164', 'tymek', 'Woreczki zapachowe', '', '🗑️', {wyjazd: 1, zima: 1, spacer: 1, lato: 1}),
 ];
+
+/** Własne rzeczy zapisane już na stałe w repozytorium (`src/data/customItems.json`) */
+export const REPO_CUSTOM_ITEMS: PackingItem[] = (
+  Array.isArray(repoCustomItemsRaw) ? (repoCustomItemsRaw as Partial<PackingItem>[]) : []
+)
+  .filter((entry) => typeof entry?.id === 'string' && typeof entry?.name === 'string' && entry.name.trim())
+  .map((entry) => {
+    const quantities =
+      entry.quantities && typeof entry.quantities === 'object' ? { ...entry.quantities } : {};
+    const categoryIds = Array.isArray(entry.categoryIds)
+      ? [...new Set(entry.categoryIds)]
+      : Object.keys(quantities);
+    return {
+      id: entry.id!,
+      personId: typeof entry.personId === 'string' ? entry.personId : 'wspolne',
+      name: entry.name!.trim(),
+      svgKey: typeof entry.svgKey === 'string' ? entry.svgKey : '',
+      emoji: typeof entry.emoji === 'string' ? entry.emoji : '📦',
+      categoryIds,
+      quantities,
+      packedIn: [],
+      ...(typeof entry.aiImage === 'string' && entry.aiImage ? { aiImage: entry.aiImage } : {}),
+    };
+  });
+
+export const REPO_CUSTOM_ITEM_IDS = new Set(REPO_CUSTOM_ITEMS.map((i) => i.id));
+
+// Dołączamy rzeczy z repozytorium do katalogu domyślnego (bez duplikatów ID)
+const baseDefaultIds = new Set(DEFAULT_ITEMS.map((i) => i.id));
+for (const custom of REPO_CUSTOM_ITEMS) {
+  if (!baseDefaultIds.has(custom.id)) {
+    DEFAULT_ITEMS.push(custom);
+    baseDefaultIds.add(custom.id);
+  }
+}
