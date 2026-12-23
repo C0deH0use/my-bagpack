@@ -1,1 +1,30 @@
-[]
+[
+  {
+    "id": "custom-1797976405716",
+    "personId": "marek",
+    "name": "Dupa",
+    "svgKey": "koszulka",
+    "emoji": "📦",
+    "categoryIds": [
+      "lato"
+    ],
+    "quantities": {
+      "lato": 1
+    },
+    "packedIn": []
+  },
+  {
+    "id": "custom-1798003980929",
+    "personId": "tymek",
+    "name": "Piłka do usypiania",
+    "svgKey": "",
+    "emoji": "👝",
+    "categoryIds": [
+      "wyjazd"
+    ],
+    "quantities": {
+      "wyjazd": 1
+    },
+    "packedIn": []
+  }
+]
