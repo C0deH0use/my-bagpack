@@ -253,8 +253,14 @@ export default function App() {
   }
 
   if (searchQuery.trim()) {
-    const q = searchQuery.trim().toLowerCase();
-    displayedItems = displayedItems.filter((i) => i.name.toLowerCase().includes(q));
+    const normalizeForSearch = (value: string) =>
+      value
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ł/g, 'l');
+    const q = normalizeForSearch(searchQuery.trim());
+    displayedItems = displayedItems.filter((i) => normalizeForSearch(i.name).includes(q));
   }
 
   if (sortBy !== 'default') {

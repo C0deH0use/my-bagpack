@@ -163,7 +163,14 @@ export function enrichWithDefaults(
 
   for (const item of cleanedItems) {
     // Rzeczy dodane ręcznie przez użytkownika zachowują swoją nazwę, grafikę i kategorie
-    if (item.isCustom) continue;
+    // (jeśli nie mają jeszcze obrazka, a repozytorium ma już wygenerowany — uzupełniamy go)
+    if (item.isCustom) {
+      const fbCustom = fallbackById.get(item.id);
+      if (fbCustom?.aiImage && !item.aiImage) {
+        item.aiImage = fbCustom.aiImage;
+      }
+      continue;
+    }
 
     const fb =
       fallbackById.get(item.id) ??
