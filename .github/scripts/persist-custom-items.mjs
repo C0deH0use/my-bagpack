@@ -39,8 +39,7 @@ const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || 'C0deH0use/my-bagpack
 const COMMENT_FILE = process.env.COMMENT_FILE || '';
 
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
-const GEMINI_TEXT_MODEL = process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash';
-const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
+const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image';
 
 function slugify(value) {
   const cleaned = String(value)
@@ -75,12 +74,18 @@ function writeComment(markdown) {
   fs.writeFileSync(COMMENT_FILE, markdown, 'utf8');
 }
 
+function appendStepSummary(markdown) {
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryFile) return;
+  fs.appendFileSync(summaryFile, `${markdown.trim()}\n\n`, 'utf8');
+}
+
 function assertAuthorized() {
   const allowlistRaw = (process.env.ALLOWED_ITEM_SUBMITTERS || '').trim();
   const actor = (process.env.ISSUE_AUTHOR || '').trim();
   if (!allowlistRaw) return;
-  const allowed = new Set(allowlistRaw.split(',').map((s) => s.trim()).filter(Boolean));
-  if (!allowed.has(actor)) {
+  const allowed = new Set(allowlistRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+  if (!allowed.has(actor.toLowerCase())) {
     throw new Error(`Użytkownik "${actor}" nie znajduje się na liście ALLOWED_ITEM_SUBMITTERS.`);
   }
 }
@@ -272,56 +277,22 @@ async function geminiFetch(model, body) {
   return data;
 }
 
-function buildFallbackPrompt(itemName, feedbackHistory) {
+function buildImagePrompt(itemName, feedbackHistory) {
   const parts = [
-    `Cute flat 2D cartoon illustration of a single packing item: "${itemName}".`,
-    'Soft pastel colors, thick friendly dark outlines, centered, plain solid white background,',
-    'square composition, no text, no labels, no watermark, no extra objects.',
+    `A single packing item: "${itemName}" (Polish name if not English),`,
+    'in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls).',
+    'Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights,',
+    'centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath.',
+    'Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects.',
   ];
   if (feedbackHistory.length > 0) {
-    parts.push(`User adjustments (follow strictly): ${feedbackHistory.join('; ')}.`);
+    parts.push(`User adjustments (highest priority, follow strictly): ${feedbackHistory.join('; ')}.`);
   }
   return parts.join(' ');
 }
 
-async function createImagePrompt(itemName, feedbackHistory) {
-  try {
-    const feedbackBlock =
-      feedbackHistory.length > 0
-        ? `User feedback to apply (highest priority, translated to English if Polish): ${feedbackHistory.join(' | ')}.`
-        : '';
-    const data = await geminiFetch(GEMINI_TEXT_MODEL, {
-      contents: [
-        {
-          parts: [
-            {
-              text: [
-                'You write prompts for an image generator in a family packing-list app.',
-                'Given an item name (often in Polish) and optional user feedback, reply with ONE concise English prompt (max 55 words).',
-                'Base style (unless user feedback asks to change something): cute flat 2D cartoon illustration of the single item,',
-                'soft pastel colors, thick friendly outlines, centered, plain solid white background,',
-                'square composition, no text, no watermark, no extra objects.',
-                `Item name: "${itemName}".`,
-                feedbackBlock,
-                'Reply with the prompt only.',
-              ]
-                .filter(Boolean)
-                .join(' '),
-            },
-          ],
-        },
-      ],
-    });
-    const text = (data.candidates?.[0]?.content?.parts || []).find((p) => p.text)?.text?.trim();
-    if (text) return text;
-  } catch (err) {
-    console.warn(`Prompt helper fallback dla "${itemName}": ${err.message}`);
-  }
-  return buildFallbackPrompt(itemName, feedbackHistory);
-}
-
 async function generateGeminiImage(itemName, feedbackHistory) {
-  const prompt = await createImagePrompt(itemName, feedbackHistory);
+  const prompt = buildImagePrompt(itemName, feedbackHistory);
   const data = await geminiFetch(GEMINI_IMAGE_MODEL, {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
@@ -461,6 +432,12 @@ function finalizeCommit(items, imagesSaved, extraNote = '', cleanupPreview = fal
     commentLines.push('', extraNote);
   }
   writeComment(commentLines.join('\n'));
+  appendStepSummary([
+    '### Wynik zapisu',
+    `- **Status:** ${changed ? '✅ zapisano zmiany w `main`' : 'ℹ️ brak nowych zmian'}`,
+    `- **Podsumowanie:** ${summary}`,
+    extraNote ? `- **Uwaga:** ${extraNote.replace(/\n+/g, ' ')}` : '',
+  ].filter(Boolean).join('\n'));
 
   writeOutput('outcome', 'committed');
   writeOutput('changed', changed ? 'true' : 'false');
@@ -600,6 +577,12 @@ async function handleIssueOpened() {
 
   savePreviewState(state);
   writeComment(formatPreviewComment(state, generatedIds, warnings));
+  appendStepSummary([
+    '### Podgląd AI wygenerowany',
+    `- **Wygenerowano grafik:** ${generatedIds.length}`,
+    `- **Model obrazków:** \`${GEMINI_IMAGE_MODEL}\``,
+    warnings.length > 0 ? `- **Ostrzeżenia:** ${warnings.join(' | ')}` : '',
+  ].filter(Boolean).join('\n'));
   writeOutput('outcome', 'preview');
   writeOutput('changed', 'false');
   writeOutput('cleanup_preview', 'false');
@@ -615,6 +598,7 @@ async function handleIssueComment() {
 
   if (!state || !Array.isArray(state.items)) {
     console.log('Brak aktywnego stanu podglądu dla tego Issue — pomijam.');
+    appendStepSummary('### Komentarz pominięty\n\nBrak aktywnego podglądu AI dla tego Issue.');
     writeOutput('outcome', 'noop');
     writeOutput('changed', 'false');
     writeOutput('cleanup_preview', 'false');
@@ -746,11 +730,19 @@ async function handleIssueComment() {
   }
 
   if (updatedIds.length === 0) {
-    writeComment(`⚠️ Nie udało się wygenerować nowej wersji:\n\n${warnings.map((w) => `- ${w}`).join('\n')}\n\nObecny podgląd pozostaje aktywny — możesz spróbować ponownie, odpisać \`/ok\` lub \`/bez-obrazka\`.`);
+    const comment = `⚠️ Nie udało się wygenerować nowej wersji:\n\n${warnings.map((w) => `- ${w}`).join('\n')}\n\nObecny podgląd pozostaje aktywny — możesz spróbować ponownie, odpisać \`/ok\` lub \`/bez-obrazka\`.`;
+    writeComment(comment);
+    appendStepSummary(`### Ponowne generowanie nieudane\n\n${warnings.map((w) => `- ${w}`).join('\n')}`);
     writeOutput('outcome', 'comment_only');
   } else {
     savePreviewState(state);
     writeComment(formatPreviewComment(state, updatedIds, warnings));
+    appendStepSummary([
+      '### Zaktualizowano podgląd AI',
+      `- **Zaktualizowano grafik:** ${updatedIds.length}`,
+      `- **Model obrazków:** \`${GEMINI_IMAGE_MODEL}\``,
+      warnings.length > 0 ? `- **Ostrzeżenia:** ${warnings.join(' | ')}` : '',
+    ].filter(Boolean).join('\n'));
     writeOutput('outcome', 'preview');
   }
   writeOutput('changed', 'false');
@@ -768,6 +760,10 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(message);
+  appendStepSummary(`### ❌ Błąd przetwarzania\n\n\`${message}\``);
+  writeComment(`❌ Nie udało się przetworzyć Issue #${ISSUE_NUMBER}:\n\n> ${message}`);
+  writeOutput('outcome', 'error');
   process.exit(1);
 });

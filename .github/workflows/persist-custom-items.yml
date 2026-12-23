@@ -2,7 +2,7 @@ name: Zapisz własne rzeczy z Issue (z podglądem AI do akceptacji)
 
 on:
   issues:
-    types: [opened]
+    types: [opened, reopened]
   issue_comment:
     types: [created]
 
@@ -17,33 +17,120 @@ concurrency:
 
 jobs:
   persist-items:
-    # Bezpieczeństwo: uruchamiamy WYŁĄCZNIE dla otwartych Issue (nie PR) z prefiksem [custom-items]
-    # oraz komentarzy od właściciela, członka organizacji lub współpracownika (nigdy od bota).
-    # Opcjonalnie zawęź listę loginów przez zmienną repo ALLOWED_ITEM_SUBMITTERS (np. "login1,login2").
+    # Bezpieczeństwo: job startuje wyłącznie dla otwartych Issue (nie PR) z prefiksem [custom-items]
+    # oraz komentarzy od użytkowników (nigdy od bota). Uprawnienia autora weryfikuje pierwszy krok
+    # (obsługuje również prywatnych członków organizacji oraz zmienną ALLOWED_ITEM_SUBMITTERS).
     if: |
       github.event.issue.pull_request == null &&
       startsWith(github.event.issue.title, '[custom-items]') &&
       (
-        (
-          github.event_name == 'issues' &&
-          (
-            github.event.issue.user.login == github.repository_owner ||
-            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
-          )
-        ) ||
+        github.event_name == 'issues' ||
         (
           github.event_name == 'issue_comment' &&
           github.event.issue.state == 'open' &&
           github.event.comment.user.type != 'Bot' &&
-          github.event.comment.user.login != 'github-actions[bot]' &&
-          (
-            github.event.comment.user.login == github.repository_owner ||
-            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-          )
+          github.event.comment.user.login != 'github-actions[bot]'
         )
       )
     runs-on: ubuntu-latest
     steps:
+      - name: Zweryfikuj uprawnienia autora
+        id: auth
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event_name == 'issue_comment' && github.event.comment.user.login || github.event.issue.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event_name == 'issue_comment' && github.event.comment.author_association || github.event.issue.author_association }}
+          ALLOWED_ITEM_SUBMITTERS: ${{ vars.ALLOWED_ITEM_SUBMITTERS }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          AUTHORIZED="false"
+          REASON=""
+          API_PERM="nie sprawdzono"
+
+          if [ "$ISSUE_AUTHOR" = "$REPO_OWNER" ]; then
+            AUTHORIZED="true"
+            REASON="właściciel repozytorium"
+          elif [ -n "${ALLOWED_ITEM_SUBMITTERS// /}" ]; then
+            IN_LIST=$(jq -rn --arg list "$ALLOWED_ITEM_SUBMITTERS" --arg actor "$ISSUE_AUTHOR" '
+              ($list | split(",") | map(gsub("^\\s+|\\s+$"; "") | ascii_downcase) | map(select(length > 0)))
+              | index($actor | ascii_downcase) != null
+            ')
+            if [ "$IN_LIST" = "true" ]; then
+              AUTHORIZED="true"
+              REASON="lista ALLOWED_ITEM_SUBMITTERS"
+            else
+              REASON="login \`$ISSUE_AUTHOR\` nie znajduje się na liście \`ALLOWED_ITEM_SUBMITTERS\`"
+            fi
+          else
+            case "$AUTHOR_ASSOCIATION" in
+              OWNER|MEMBER|COLLABORATOR)
+                AUTHORIZED="true"
+                REASON="author_association: $AUTHOR_ASSOCIATION"
+                ;;
+              *)
+                if printf '%s' "$ISSUE_AUTHOR" | grep -Eq '^[A-Za-z0-9-]+$'; then
+                  API_PERM=$(gh api "repos/${REPO}/collaborators/${ISSUE_AUTHOR}/permission" --jq '.permission' 2>/dev/null || echo "brak dostępu / błąd API")
+                  case "$API_PERM" in
+                    admin|maintain|write)
+                      AUTHORIZED="true"
+                      REASON="uprawnienia repozytorium (API): $API_PERM"
+                      ;;
+                    *)
+                      REASON="\`author_association: ${AUTHOR_ASSOCIATION:-brak}\`, uprawnienia z API: \`$API_PERM\`"
+                      ;;
+                  esac
+                else
+                  REASON="nieprawidłowy login autora"
+                fi
+                ;;
+            esac
+          fi
+
+          echo "authorized=$AUTHORIZED" >> "$GITHUB_OUTPUT"
+          echo "reason=$REASON" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Zapis własnych rzeczy z Issue #${ISSUE_NUMBER}"
+            echo ""
+            echo "- **Autor:** \`$ISSUE_AUTHOR\`"
+            echo "- **author_association:** \`${AUTHOR_ASSOCIATION:-brak}\`"
+            echo "- **Uprawnienia z API:** \`$API_PERM\`"
+            if [ "$AUTHORIZED" = "true" ]; then
+              echo "- **Autoryzacja:** ✅ dozwolony ($REASON)"
+            else
+              echo "- **Autoryzacja:** ⛔ odrzucony ($REASON)"
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$AUTHORIZED" != "true" ]; then
+            {
+              echo "⛔ Pominięto automatyczne przetwarzanie — użytkownik \`$ISSUE_AUTHOR\` nie ma potwierdzonych uprawnień ($REASON)."
+              echo ""
+              echo "Aby zezwolić na uruchamianie:"
+              echo "- ustaw widoczność członkostwa w organizacji \`$REPO_OWNER\` na **Public** lub nadaj użytkownikowi rolę z prawem zapisu do repozytorium, **albo**"
+              echo "- dodaj \`$ISSUE_AUTHOR\` do zmiennej repozytorium \`ALLOWED_ITEM_SUBMITTERS\`."
+              echo ""
+              echo "[Szczegóły uruchomienia]($RUN_URL)"
+            } > /tmp/issue-comment.md
+          fi
+
+      - name: Powiadom o braku uprawnień
+        if: steps.auth.outputs.authorized != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          AUTH_REASON: ${{ steps.auth.outputs.reason }}
+        run: |
+          if [ -f /tmp/issue-comment.md ]; then
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-comment.md
+          fi
+          echo "::error::Autor nie jest uprawniony do uruchamiania workflow ($AUTH_REASON)."
+          exit 1
+
       - uses: actions/checkout@v7
         with:
           ref: main
@@ -80,8 +167,7 @@ jobs:
           ISSUE_AUTHOR: ${{ github.event_name == 'issue_comment' && github.event.comment.user.login || github.event.issue.user.login }}
           ALLOWED_ITEM_SUBMITTERS: ${{ vars.ALLOWED_ITEM_SUBMITTERS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
-          GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL }}
+          GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/persist-custom-items.mjs
 
@@ -135,6 +221,25 @@ jobs:
         run: |
           if [ -f /tmp/issue-comment.md ]; then
             gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-comment.md
+          fi
+
+      - name: Zgłoś błąd w komentarzu Issue i Summary
+        if: failure() && steps.auth.outputs.authorized == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f /tmp/issue-comment.md ]; then
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-comment.md
+          else
+            {
+              echo "❌ Nie udało się przetworzyć Issue #${ISSUE_NUMBER}."
+              echo ""
+              echo "[Zobacz logi uruchomienia]($RUN_URL)"
+            } > /tmp/issue-error.md
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-error.md
+            cat /tmp/issue-error.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Zamknij Issue po zapisaniu w main
