@@ -246,7 +246,7 @@ export const DEFAULT_ITEMS: PackingItem[] = [
 
 /** Własne rzeczy zapisane już na stałe w repozytorium (`src/data/customItems.json`) */
 export const REPO_CUSTOM_ITEMS: PackingItem[] = (
-  Array.isArray(repoCustomItemsRaw) ? (repoCustomItemsRaw as Partial<PackingItem>[]) : []
+  Array.isArray(repoCustomItemsRaw) ? (repoCustomItemsRaw as unknown as Partial<PackingItem>[]) : []
 )
   .filter((entry) => typeof entry?.id === 'string' && typeof entry?.name === 'string' && entry.name.trim())
   .map((entry) => {
