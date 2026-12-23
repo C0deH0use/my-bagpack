@@ -19,11 +19,13 @@
   ],
   "pending": {
     "custom-1798003980929": {
-      "file": "pilka_do_usypiania_custom_1798003980929_v1.jpg",
+      "file": "pilka_do_usypiania_custom_1798003980929_v2.jpg",
       "ext": "jpg",
-      "version": 1,
-      "feedbackHistory": [],
-      "lastPrompt": "A single packing item: \"Piłka do usypiania\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+      "version": 2,
+      "feedbackHistory": [
+        "piłka do pilatesu duza pompowana"
+      ],
+      "lastPrompt": "A single packing item: \"Piłka do usypiania\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects. User adjustments (highest priority, follow strictly): piłka do pilatesu duza pompowana."
     }
   }
 }
