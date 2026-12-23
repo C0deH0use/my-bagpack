@@ -46,8 +46,8 @@ export function Header({
         <div className="flex items-center gap-2">
           <button
             onClick={onOpenSettings}
-            title="Ustawienia pamięci i chmury"
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition flex items-center gap-2"
+            title="Panel admina — pamięć, chmura i własne rzeczy"
+            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition flex items-center gap-2 cursor-pointer"
           >
             <span className={`sync-dot ${sync.dot} ${sync.pulse ? 'sync-pulse' : ''}`} />
             <span>{sync.label}</span>

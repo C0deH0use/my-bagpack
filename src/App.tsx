@@ -14,7 +14,7 @@ import { EmptyState } from './components/EmptyState';
 import { ItemModal } from './components/ItemModal';
 import { CatalogPickerModal } from './components/CatalogPickerModal';
 import { ViewFilterBar, type SortOption, type StatusFilter } from './components/ViewFilterBar';
-import { SettingsModal, type ImportPayload } from './components/SettingsModal';
+import { AdminPanel, type ImportPayload } from './components/AdminPanel';
 import { HistoryModal } from './components/HistoryModal';
 import { TripsModal } from './components/TripsModal';
 import { ActiveTripCard } from './components/ActiveTripCard';
@@ -669,13 +669,31 @@ export default function App() {
       <Header
         syncStatus={list.syncStatus}
         tripsCount={list.trips.length}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => setSettingsOpen((prev) => !prev)}
         onOpenTrips={() => openTripsModal('list')}
         onOpenHistory={() => setHistoryOpen(true)}
         onReset={handleReset}
-        onAdd={openAddModal}
+        onAdd={() => {
+          setSettingsOpen(false);
+          openAddModal();
+        }}
       />
 
+      {settingsOpen ? (
+        <AdminPanel
+          cloudConnected={list.cloudConnected}
+          items={list.items}
+          customItems={list.customItems}
+          trips={list.trips}
+          onClose={() => setSettingsOpen(false)}
+          onDeleteItem={list.deleteItem}
+          onConnect={list.connectCloud}
+          onDisconnect={list.disconnectCloud}
+          onImport={handleImport}
+          onResetToDefaults={list.resetToDefaults}
+          onDeleteCloud={list.deleteCloud}
+        />
+      ) : (
       <main className="max-w-6xl mx-auto px-4 mt-6">
         <CategoryTabs
           categories={CATEGORIES}
@@ -880,6 +898,7 @@ export default function App() {
           </div>
         )}
       </main>
+      )}
 
       <ItemModal
         open={itemModalOpen}
@@ -905,20 +924,6 @@ export default function App() {
           onClose={() => setPickerOpen(false)}
         />
       )}
-
-      <SettingsModal
-        open={settingsOpen}
-        cloudConnected={list.cloudConnected}
-        items={list.items}
-        customItems={list.customItems}
-        trips={list.trips}
-        onClose={() => setSettingsOpen(false)}
-        onConnect={list.connectCloud}
-        onDisconnect={list.disconnectCloud}
-        onImport={handleImport}
-        onResetToDefaults={list.resetToDefaults}
-        onDeleteCloud={list.deleteCloud}
-      />
 
       <TripsModal
         open={tripsOpen}
