@@ -27,5 +27,20 @@
     },
     "packedIn": [],
     "aiImage": "/items/pilka_do_usypiania_custom_1798003980929.jpg"
+  },
+  {
+    "id": "custom-1798007767915",
+    "personId": "marek",
+    "name": "Spodnie dresowe",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd"
+    ],
+    "quantities": {
+      "wyjazd": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/spodnie_dresowe_custom_1798007767915.jpg"
   }
 ]
