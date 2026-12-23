@@ -11,11 +11,12 @@ import { IconCheck, IconClose } from './icons';
 import { AI_FEATURE_ENABLED, isAiConfigured } from '../lib/ai/config';
 import { getItemImageUrl } from '../lib/imageUrl';
 
-/** Wybrana grafika: rysunek SVG, emoji albo ilustracja 2D Cartoon */
+/** Wybrana grafika: rysunek SVG, emoji, ilustracja 2D Cartoon albo wygenerowanie przez AI */
 type IconChoice =
   | { kind: 'svg'; key: string }
   | { kind: 'emoji'; value: string }
-  | { kind: 'ai'; url: string };
+  | { kind: 'ai'; url: string }
+  | { kind: 'generate' };
 
 interface ItemModalProps {
   open: boolean;
@@ -34,7 +35,7 @@ interface ItemModalProps {
 export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPersonId, onClose, onSubmit }: ItemModalProps) {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<IconChoice>({ kind: 'emoji', value: EMOJI_LIST[0] });
-  const [activeGraphicTab, setActiveGraphicTab] = useState<'ai' | 'svg' | 'emoji'>('ai');
+  const [activeGraphicTab, setActiveGraphicTab] = useState<'ai' | 'generate' | 'svg' | 'emoji'>('ai');
   const [gallerySearch, setGallerySearch] = useState('');
   const [galleryCategory, setGalleryCategory] = useState<string>('all');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
@@ -132,6 +133,7 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
   };
 
   const isSelected = (option: IconChoice) => {
+    if (option.kind === 'generate') return icon.kind === 'generate';
     if (option.kind === 'ai') return icon.kind === 'ai' && icon.url === option.url;
     if (option.kind === 'svg') return icon.kind === 'svg' && icon.key === option.key;
     return icon.kind === 'emoji' && icon.value === option.value;
@@ -181,6 +183,8 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
               <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1.5 shrink-0 shadow-xs overflow-hidden">
                 {icon.kind === 'ai' ? (
                   <img src={getItemImageUrl(icon.url)} alt="Wybrana grafika" className="w-full h-full object-contain" />
+                ) : icon.kind === 'generate' ? (
+                  <span className="text-3xl select-none">✨</span>
                 ) : icon.kind === 'svg' ? (
                   <div
                     className="w-full h-full p-0.5"
@@ -194,6 +198,8 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                 <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
                   {icon.kind === 'ai'
                     ? '🌟 Ilustracja 2D Cartoon'
+                    : icon.kind === 'generate'
+                    ? '✨ Wygeneruj grafikę AI'
                     : icon.kind === 'svg'
                     ? '✏️ Rysunek wektorowy'
                     : '😀 Emotka'}
@@ -201,6 +207,8 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                 <div className="text-sm font-bold text-slate-800 truncate">
                   {icon.kind === 'ai'
                     ? GALLERY_IMAGES.find((g) => g.url === icon.url)?.name ?? 'Ilustracja 2D'
+                    : icon.kind === 'generate'
+                    ? 'Nowa ilustracja 2D z nazwy'
                     : icon.kind === 'svg'
                     ? `Wektor: ${icon.key}`
                     : `Emoji: ${icon.value}`}
@@ -208,6 +216,8 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                 <div className="text-[11px] text-slate-500 truncate">
                   {icon.kind === 'ai'
                     ? GALLERY_IMAGES.find((g) => g.url === icon.url)?.category ?? 'Katalog grafik'
+                    : icon.kind === 'generate'
+                    ? 'Powstanie w GitHub Issue do akceptacji przed zapisem'
                     : 'Kliknij poniżej, aby wybrać inną'}
                 </div>
               </div>
@@ -228,27 +238,38 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
               <button
                 type="button"
                 onClick={() => setActiveGraphicTab('ai')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
                   activeGraphicTab === 'ai'
                     ? 'bg-white text-indigo-600 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span>🌟 Ilustracje 2D</span>
+                <span>🌟 Ilustracje</span>
                 <span className="text-[10px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full font-bold">
                   {GALLERY_IMAGES.length}
                 </span>
               </button>
               <button
                 type="button"
+                onClick={() => setActiveGraphicTab('generate')}
+                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
+                  activeGraphicTab === 'generate'
+                    ? 'bg-white text-indigo-600 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>✨ Wygeneruj AI</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveGraphicTab('svg')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
                   activeGraphicTab === 'svg'
                     ? 'bg-white text-indigo-600 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span>✏️ Wektorowe</span>
+                <span>✏️ Wektor</span>
                 <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full font-bold">
                   {Object.keys(SVG_DRAWINGS).length}
                 </span>
@@ -256,7 +277,7 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
               <button
                 type="button"
                 onClick={() => setActiveGraphicTab('emoji')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
                   activeGraphicTab === 'emoji'
                     ? 'bg-white text-indigo-600 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -351,21 +372,81 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                     );
                   })}
                   {filteredGalleryImages.length === 0 && (
-                    <div className="col-span-4 py-8 text-center text-xs text-slate-400">
-                      Brak ilustracji pasujących do „{gallerySearch}”
+                    <div className="col-span-4 py-8 text-center text-xs text-slate-400 space-y-2">
+                      <div>Brak ilustracji pasujących do „{gallerySearch}”</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIcon({ kind: 'generate' });
+                          setActiveGraphicTab('generate');
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer"
+                      >
+                        ✨ Wygeneruj grafikę przez AI
+                      </button>
                     </div>
                   )}
                 </div>
 
+                <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span>Nie ma odpowiedniej grafiki?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIcon({ kind: 'generate' });
+                      setActiveGraphicTab('generate');
+                    }}
+                    className="font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                  >
+                    ✨ Wygeneruj grafikę przez AI
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Zawartość zakładki: Wygeneruj AI */}
+            {activeGraphicTab === 'generate' && (
+              <div className="p-4 border border-indigo-200 rounded-2xl bg-indigo-50/70 space-y-3">
+                <div className="space-y-1">
+                  <div className="text-sm font-bold text-slate-800">
+                    ✨ Wygeneruj nową ilustrację 2D Cartoon
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Zapisz rzecz z tą opcją (bez wybierania obrazka z katalogu). Po wysłaniu przez{' '}
+                    <strong>Ustawienia → GitHub Issue</strong>, workflow wygeneruje propozycję grafiki z nazwy{' '}
+                    {name.trim() ? <strong>„{name.trim()}”</strong> : 'rzeczy'} i poprosi o Twoją akceptację{' '}
+                    (<code>/ok</code>) przed zapisem w <code>main</code>.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIcon({ kind: 'generate' })}
+                  className={`w-full py-2.5 px-4 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer border ${
+                    icon.kind === 'generate'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
+                  }`}
+                >
+                  {icon.kind === 'generate' ? (
+                    <>
+                      <IconCheck className="w-4 h-4" />
+                      <span>Wybrano: wygeneruj grafikę w GitHub Issue</span>
+                    </>
+                  ) : (
+                    <span>✨ Wygeneruj grafikę (wyślę przez GitHub Issue)</span>
+                  )}
+                </button>
+
                 {AI_FEATURE_ENABLED && (
-                  <div className="mt-2 flex items-center gap-2 p-2 rounded-xl bg-indigo-50 border border-indigo-100">
+                  <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => void handleGenerateAi()}
                       disabled={!name.trim() || aiBusy || !aiAvailable}
-                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold rounded-lg text-xs shadow-xs transition cursor-pointer"
+                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white font-semibold rounded-lg text-xs shadow-xs transition cursor-pointer"
                     >
-                      {aiBusy ? '🎨 Maluję…' : '✨ Wygeneruj nowy obrazek z nazwy'}
+                      {aiBusy ? '🎨 Maluję…' : '🎨 Wygeneruj od razu w przeglądarce'}
                     </button>
                     {aiFailure && <p className="text-[11px] text-rose-600 font-semibold">{aiFailure}</p>}
                   </div>

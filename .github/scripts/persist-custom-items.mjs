@@ -341,9 +341,13 @@ function buildPreviewUrl(fileName) {
   return `https://github.com/${GITHUB_REPOSITORY}/blob/${PREVIEW_BRANCH}/issue-${ISSUE_NUMBER}/${fileName}?raw=true`;
 }
 
+function buildRepoPublicImageUrl(aiImagePath) {
+  return `https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/public${aiImagePath}`;
+}
+
 function formatPreviewComment(state, regeneratedIds, warnings = []) {
   const lines = [
-    '### 🎨 Podgląd wygenerowanej grafiki do akceptacji',
+    '### 👀 Podgląd zmian do akceptacji',
     '',
     'Sprawdź propozycję poniżej — **nic nie zostało jeszcze dodane do `main`** ani opublikowane na GitHub Pages.',
     '',
@@ -351,19 +355,32 @@ function formatPreviewComment(state, regeneratedIds, warnings = []) {
 
   for (const item of state.items) {
     const pending = state.pending?.[item.id];
-    if (!pending) continue;
     const isUpdated = regeneratedIds.includes(item.id);
-    const badge = isUpdated ? ` *(wersja v${pending.version})*` : ` *(v${pending.version})*`;
-    lines.push(`#### ${item.emoji || '📦'} ${item.name}${badge}`);
-    lines.push('');
-    lines.push(`![${item.name}](${buildPreviewUrl(pending.file)})`);
-    lines.push('');
-    if (pending.feedbackHistory?.length > 0) {
-      lines.push(`> Uwagi uwzględnione: ${pending.feedbackHistory.map((f) => `„${f}”`).join(', ')}`);
+    if (pending?.file) {
+      const badge = isUpdated ? ` *(wersja v${pending.version})*` : ` *(v${pending.version})*`;
+      lines.push(`#### ${item.emoji || '📦'} ${item.name}${badge}`);
       lines.push('');
-    }
-    if (pending.lastPrompt) {
-      lines.push(`<details><summary>Prompt użyty do generowania</summary>\n\n\`${pending.lastPrompt}\`\n</details>`);
+      lines.push(`![${item.name}](${buildPreviewUrl(pending.file)})`);
+      lines.push('');
+      if (pending.feedbackHistory?.length > 0) {
+        lines.push(`> Uwagi uwzględnione: ${pending.feedbackHistory.map((f) => `„${f}”`).join(', ')}`);
+        lines.push('');
+      }
+      if (pending.lastPrompt) {
+        lines.push(`<details><summary>Prompt użyty do generowania</summary>\n\n\`${pending.lastPrompt}\`\n</details>`);
+        lines.push('');
+      }
+    } else if (item.aiImage && item.aiImage.startsWith('/items/')) {
+      lines.push(`#### ${item.emoji || '📦'} ${item.name} *(wybrana grafika z katalogu)*`);
+      lines.push('');
+      lines.push(`![${item.name}](${buildRepoPublicImageUrl(item.aiImage)})`);
+      lines.push('');
+      lines.push(`> Plik: \`${item.aiImage}\` — osoba: \`${item.personId}\`, kategorie: ${item.categoryIds.map((c) => `\`${c}\``).join(', ') || 'brak'}`);
+      lines.push('');
+    } else {
+      lines.push(`#### ${item.emoji || '📦'} ${item.name} *(bez nowej grafiki)*`);
+      lines.push('');
+      lines.push(`> Osoba: \`${item.personId}\`, kategorie: ${item.categoryIds.map((c) => `\`${c}\``).join(', ') || 'brak'}`);
       lines.push('');
     }
   }
@@ -377,9 +394,10 @@ function formatPreviewComment(state, regeneratedIds, warnings = []) {
   lines.push('---');
   lines.push('**Co dalej?** Odpowiedz w komentarzu pod tym Issue:');
   lines.push('- `/ok` (lub `akceptuję`) — zapisuje rzeczy i grafiki do `main` oraz uruchamia publikację GitHub Pages');
-  lines.push('- *dowolny opis poprawki* (np. `bardziej kolorowy, widok z przodu, bez cienia`) — generuje nową wersję grafiki z Twoimi uwagami');
+  lines.push('- *dowolny opis poprawki* (np. `zielone spodnie dresowe, widok z przodu`) — generuje nową grafikę AI z Twoimi uwagami');
   lines.push('- *wklej własne zdjęcie* — podmienia podgląd na Twoje zdjęcie do akceptacji');
   lines.push('- `/bez-obrazka` — zapisuje rzeczy w repozytorium bez grafiki AI (z emoji / SVG)');
+  lines.push('- *zamknij to Issue* — anuluje zmiany bez modyfikowania `main`');
 
   return lines.join('\n');
 }
@@ -468,15 +486,15 @@ function parseCommentIntent(commentBody) {
 }
 
 function selectTargetPendingIds(state, feedback) {
-  const pendingIds = Object.keys(state.pending || {});
-  if (pendingIds.length <= 1 || !feedback) return pendingIds;
+  const allIds = state.items.map((item) => item.id);
+  if (allIds.length <= 1 || !feedback) return allIds;
 
   const lowerFeedback = feedback.toLowerCase();
   const matched = state.items
-    .filter((item) => pendingIds.includes(item.id) && lowerFeedback.includes(item.name.toLowerCase()))
+    .filter((item) => lowerFeedback.includes(item.name.toLowerCase()))
     .map((item) => item.id);
 
-  return matched.length > 0 ? matched : pendingIds;
+  return matched.length > 0 ? matched : allIds;
 }
 
 /* ---------- Tryb: opened ---------- */
@@ -491,23 +509,54 @@ async function handleIssueOpened() {
   const incoming = rawList.map((entry, idx) => sanitizeItem(entry, idx)).filter(Boolean);
   if (incoming.length === 0) throw new Error('Brak poprawnych przedmiotów do zapisania.');
 
+  if (!PREVIEW_ROOT) {
+    throw new Error('Brak zmiennej PREVIEW_ROOT — nie mogę przygotować podglądu do akceptacji.');
+  }
+
+  // Zawsze zapisujemy propozycję najpierw na branchu ai-previews — NIGDY nie dotykamy main bez akceptacji (/ok)
+  const previewDir = getIssuePreviewDir();
+  const state = {
+    version: 1,
+    issueNumber: Number(ISSUE_NUMBER),
+    items: incoming,
+    pending: {},
+  };
   const attachedImages = extractMarkdownImages(body);
   const usedImageIndices = new Set();
-  let imagesSaved = 0;
   const itemsNeedingAi = [];
+  const warnings = [];
+  const generatedIds = [];
 
   for (const item of incoming) {
     if (item.aiImage && item.aiImage.startsWith('data:image/')) {
       const { buffer, ext } = decodeDataUrl(item.aiImage, item.name);
-      item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, ext);
-      imagesSaved++;
+      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
+      safeWriteFile(previewDir, fileName, buffer);
+      state.pending[item.id] = {
+        file: fileName,
+        ext,
+        version: 1,
+        feedbackHistory: [],
+        lastPrompt: 'Załączono obrazek data URL z Issue.',
+      };
+      delete item.aiImage;
+      generatedIds.push(item.id);
       continue;
     }
 
     if (item.aiImage && item.aiImage.startsWith('https://')) {
       const { buffer, ext } = await fetchGitHubImageBuffer(item.aiImage, item.name);
-      item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, ext);
-      imagesSaved++;
+      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
+      safeWriteFile(previewDir, fileName, buffer);
+      state.pending[item.id] = {
+        file: fileName,
+        ext,
+        version: 1,
+        feedbackHistory: [],
+        lastPrompt: 'Pobrano obrazek z adresu URL w Issue.',
+      };
+      delete item.aiImage;
+      generatedIds.push(item.id);
       continue;
     }
 
@@ -519,8 +568,17 @@ async function handleIssueOpened() {
     const matched = matchAttachedImage(item, attachedImages, incoming.length, usedImageIndices);
     if (matched) {
       const { buffer, ext } = await fetchGitHubImageBuffer(matched.url, item.name);
-      item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, ext);
-      imagesSaved++;
+      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
+      safeWriteFile(previewDir, fileName, buffer);
+      state.pending[item.id] = {
+        file: fileName,
+        ext,
+        version: 1,
+        feedbackHistory: [],
+        lastPrompt: 'Załączono własne zdjęcie w Issue.',
+      };
+      delete item.aiImage;
+      generatedIds.push(item.id);
       continue;
     }
 
@@ -529,65 +587,44 @@ async function handleIssueOpened() {
   }
 
   const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
-  const canPreview = Boolean(PREVIEW_ROOT) && itemsNeedingAi.length > 0 && hasGeminiKey;
-
-  if (!canPreview) {
-    const note =
-      itemsNeedingAi.length > 0 && !hasGeminiKey
-        ? 'ℹ️ Nie ustawiono sekretu `GEMINI_API_KEY`, więc zapisano rzeczy bez generowania nowych grafik AI.'
-        : '';
-    finalizeCommit(incoming, imagesSaved, note, false);
-    return;
-  }
-
-  // Generujemy podglądy v1 na osobnym branchu ai-previews — NIE dotykamy jeszcze main
-  const previewDir = getIssuePreviewDir();
-  const state = {
-    version: 1,
-    issueNumber: Number(ISSUE_NUMBER),
-    items: incoming,
-    pending: {},
-  };
-  const warnings = [];
-  const generatedIds = [];
-
-  for (const item of itemsNeedingAi) {
-    try {
-      const { buffer, ext, prompt } = await generateGeminiImage(item.name, []);
-      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-      safeWriteFile(previewDir, fileName, buffer);
-      state.pending[item.id] = {
-        file: fileName,
-        ext,
-        version: 1,
-        feedbackHistory: [],
-        lastPrompt: prompt,
-      };
-      generatedIds.push(item.id);
-    } catch (err) {
-      warnings.push(`Nie udało się wygenerować grafiki dla „${item.name}”: ${err.message}`);
+  if (itemsNeedingAi.length > 0) {
+    if (!hasGeminiKey) {
+      warnings.push('Nie ustawiono sekretu `GEMINI_API_KEY` — nie wygenerowano nowych grafik AI.');
+    } else {
+      for (const item of itemsNeedingAi) {
+        try {
+          const { buffer, ext, prompt } = await generateGeminiImage(item.name, []);
+          const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
+          safeWriteFile(previewDir, fileName, buffer);
+          state.pending[item.id] = {
+            file: fileName,
+            ext,
+            version: 1,
+            feedbackHistory: [],
+            lastPrompt: prompt,
+          };
+          generatedIds.push(item.id);
+        } catch (err) {
+          warnings.push(`Nie udało się wygenerować grafiki dla „${item.name}”: ${err.message}`);
+        }
+      }
     }
-  }
-
-  if (generatedIds.length === 0) {
-    const note = `⚠️ Nie udało się wygenerować grafik AI — zapisano rzeczy bez nowych obrazków.\n\n${warnings.map((w) => `- ${w}`).join('\n')}`;
-    finalizeCommit(incoming, imagesSaved, note, false);
-    return;
   }
 
   savePreviewState(state);
   writeComment(formatPreviewComment(state, generatedIds, warnings));
   appendStepSummary([
-    '### Podgląd AI wygenerowany',
-    `- **Wygenerowano grafik:** ${generatedIds.length}`,
-    `- **Model obrazków:** \`${GEMINI_IMAGE_MODEL}\``,
+    '### Podgląd zmian oczekuje na akceptację',
+    `- **Liczba pozycji:** ${incoming.length}`,
+    `- **Przygotowanych grafik w podglądzie:** ${generatedIds.length}`,
+    itemsNeedingAi.length > 0 ? `- **Model obrazków:** \`${GEMINI_IMAGE_MODEL}\`` : '',
     warnings.length > 0 ? `- **Ostrzeżenia:** ${warnings.join(' | ')}` : '',
   ].filter(Boolean).join('\n'));
   writeOutput('outcome', 'preview');
   writeOutput('changed', 'false');
   writeOutput('cleanup_preview', 'false');
-  writeOutput('summary', `Wygenerowano podgląd AI dla ${generatedIds.length} rzeczy`);
-  console.log(`Wygenerowano podgląd AI dla ${generatedIds.length} rzeczy.`);
+  writeOutput('summary', `Podgląd dla ${incoming.length} rzeczy oczekuje na akceptację`);
+  console.log(`Podgląd dla ${incoming.length} rzeczy oczekuje na akceptację (/ok).`);
 }
 
 /* ---------- Tryb: comment ---------- */
@@ -614,11 +651,10 @@ async function handleIssueComment() {
     let imagesSaved = 0;
     const usedImgIndices = new Set();
     const items = state.items.map((i) => ({ ...i }));
-    const pendingEntries = Object.entries(state.pending || {});
 
     for (const item of items) {
       const pending = state.pending?.[item.id];
-      const matchedUpload = matchAttachedImage(item, commentImages, Math.max(1, pendingEntries.length), usedImgIndices);
+      const matchedUpload = matchAttachedImage(item, commentImages, Math.max(1, items.length), usedImgIndices);
       if (matchedUpload) {
         const { buffer, ext } = await fetchGitHubImageBuffer(matchedUpload.url, item.name);
         item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, ext);
@@ -643,7 +679,7 @@ async function handleIssueComment() {
   if (intent.kind === 'skip') {
     const items = state.items.map((item) => {
       const clean = { ...item };
-      if (state.pending?.[item.id]) delete clean.aiImage;
+      delete clean.aiImage;
       return clean;
     });
     finalizeCommit(items, 0, 'ℹ️ Zapisano rzeczy zgodnie z prośbą bez grafik AI.', true);
@@ -652,10 +688,11 @@ async function handleIssueComment() {
 
   // 3. Użytkownik wkleił własne zdjęcie w komentarzu (podgląd przed /ok)
   if (commentImages.length > 0 && !intent.feedback) {
-    const targetIds = Object.keys(state.pending || {});
+    const targetIds = state.items.map((i) => i.id);
     const usedImgIndices = new Set();
     const updatedIds = [];
     const warnings = [];
+    state.pending = state.pending || {};
 
     for (const item of state.items) {
       if (!targetIds.includes(item.id)) continue;
@@ -704,6 +741,7 @@ async function handleIssueComment() {
   const targetIds = selectTargetPendingIds(state, intent.feedback);
   const updatedIds = [];
   const warnings = [];
+  state.pending = state.pending || {};
 
   for (const item of state.items) {
     if (!targetIds.includes(item.id)) continue;
