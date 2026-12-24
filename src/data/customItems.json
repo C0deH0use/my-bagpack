@@ -14,6 +14,99 @@
     "packedIn": []
   },
   {
+    "id": "custom-1798113798920",
+    "personId": "aga",
+    "name": "Jedzenie na podróż",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd",
+      "rower",
+      "narty",
+      "wycieczka_szkolna"
+    ],
+    "quantities": {
+      "wyjazd": 1,
+      "rower": 1,
+      "narty": 1,
+      "wycieczka_szkolna": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/jedzenie_na_podroz_custom_1798113798920.jpg"
+  },
+  {
+    "id": "custom-1798113820003",
+    "personId": "marek",
+    "name": "Jedzenie na podróż",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd",
+      "zima",
+      "narty",
+      "rower"
+    ],
+    "quantities": {
+      "wyjazd": 1,
+      "zima": 1,
+      "narty": 1,
+      "rower": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/jedzenie_na_podroz_custom_1798113820003.jpg"
+  },
+  {
+    "id": "custom-1798113844081",
+    "personId": "tymek",
+    "name": "Jedzenie na podróż",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd",
+      "rower",
+      "narty",
+      "wycieczka_szkolna"
+    ],
+    "quantities": {
+      "wyjazd": 1,
+      "rower": 1,
+      "narty": 1,
+      "wycieczka_szkolna": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/jedzenie_na_podroz_custom_1798113844081.jpg"
+  },
+  {
+    "id": "custom-1798113723963",
+    "personId": "marek",
+    "name": "Krawat",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd"
+    ],
+    "quantities": {
+      "wyjazd": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/krawat_custom_1798113723963.jpg"
+  },
+  {
+    "id": "custom-1798113989366",
+    "personId": "marek",
+    "name": "Pasek do spodni",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd"
+    ],
+    "quantities": {
+      "wyjazd": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/pasek_do_spodni_custom_1798113989366.jpg"
+  },
+  {
     "id": "custom-1798003980929",
     "personId": "tymek",
     "name": "Piłka do usypiania",
@@ -42,5 +135,32 @@
     },
     "packedIn": [],
     "aiImage": "/items/spodnie_dresowe_custom_1798007767915.jpg"
+  },
+  {
+    "id": "custom-1798113910237",
+    "personId": "marek",
+    "name": "Zegarek SmartWatch",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd",
+      "lato",
+      "zima",
+      "narty",
+      "rower",
+      "basen",
+      "spacer"
+    ],
+    "quantities": {
+      "wyjazd": 1,
+      "lato": 1,
+      "zima": 1,
+      "narty": 1,
+      "rower": 1,
+      "basen": 1,
+      "spacer": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/zegarek_smartwatch_custom_1798113910237.jpg"
   }
 ]
