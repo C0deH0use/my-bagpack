@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "issueNumber": 6,
+  "items": [
+    {
+      "id": "custom-1798113723963",
+      "personId": "marek",
+      "name": "Krawat",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd"
+      ],
+      "quantities": {
+        "wyjazd": 1
+      },
+      "packedIn": []
+    },
+    {
+      "id": "custom-1798113798920",
+      "personId": "aga",
+      "name": "Jedzenie na podróż",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd",
+        "rower",
+        "narty",
+        "wycieczka_szkolna"
+      ],
+      "quantities": {
+        "wyjazd": 1,
+        "rower": 1,
+        "narty": 1,
+        "wycieczka_szkolna": 1
+      },
+      "packedIn": []
+    },
+    {
+      "id": "custom-1798113820003",
+      "personId": "marek",
+      "name": "Jedzenie na podróż",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd",
+        "zima",
+        "narty",
+        "rower"
+      ],
+      "quantities": {
+        "wyjazd": 1,
+        "zima": 1,
+        "narty": 1,
+        "rower": 1
+      },
+      "packedIn": []
+    },
+    {
+      "id": "custom-1798113844081",
+      "personId": "tymek",
+      "name": "Jedzenie na podróż",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd",
+        "rower",
+        "narty",
+        "wycieczka_szkolna"
+      ],
+      "quantities": {
+        "wyjazd": 1,
+        "rower": 1,
+        "narty": 1,
+        "wycieczka_szkolna": 1
+      },
+      "packedIn": []
+    },
+    {
+      "id": "custom-1798113910237",
+      "personId": "marek",
+      "name": "Zegarek SmartWatch",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd",
+        "lato",
+        "zima",
+        "narty",
+        "rower",
+        "basen",
+        "spacer"
+      ],
+      "quantities": {
+        "wyjazd": 1,
+        "lato": 1,
+        "zima": 1,
+        "narty": 1,
+        "rower": 1,
+        "basen": 1,
+        "spacer": 1
+      },
+      "packedIn": []
+    },
+    {
+      "id": "custom-1798113989366",
+      "personId": "marek",
+      "name": "Pasek do spodni",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd"
+      ],
+      "quantities": {
+        "wyjazd": 1
+      },
+      "packedIn": []
+    }
+  ],
+  "pending": {
+    "custom-1798113723963": {
+      "file": "krawat_custom_1798113723963_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Krawat\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    },
+    "custom-1798113798920": {
+      "file": "jedzenie_na_podroz_custom_1798113798920_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Jedzenie na podróż\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    },
+    "custom-1798113820003": {
+      "file": "jedzenie_na_podroz_custom_1798113820003_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Jedzenie na podróż\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    },
+    "custom-1798113844081": {
+      "file": "jedzenie_na_podroz_custom_1798113844081_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Jedzenie na podróż\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    },
+    "custom-1798113910237": {
+      "file": "zegarek_smartwatch_custom_1798113910237_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Zegarek SmartWatch\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    },
+    "custom-1798113989366": {
+      "file": "pasek_do_spodni_custom_1798113989366_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Pasek do spodni\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    }
+  }
+}
