@@ -77,6 +77,29 @@
     "aiImage": "/items/jedzenie_na_podroz_custom_1798113844081.jpg"
   },
   {
+    "id": "custom-1798114615324",
+    "personId": "ania",
+    "name": "Jedzenie na podróż",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd",
+      "narty",
+      "rower",
+      "wycieczka_szkolna",
+      "spacer"
+    ],
+    "quantities": {
+      "wyjazd": 1,
+      "narty": 1,
+      "rower": 1,
+      "wycieczka_szkolna": 1,
+      "spacer": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/jedzenie_na_podroz_custom_1798114615324.jpg"
+  },
+  {
     "id": "custom-1798113723963",
     "personId": "marek",
     "name": "Krawat",
