@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "issueNumber": 7,
+  "items": [
+    {
+      "id": "custom-1798114615324",
+      "personId": "ania",
+      "name": "Jedzenie na podróż",
+      "svgKey": "",
+      "emoji": "📦",
+      "categoryIds": [
+        "wyjazd",
+        "narty",
+        "rower",
+        "wycieczka_szkolna",
+        "spacer"
+      ],
+      "quantities": {
+        "wyjazd": 1,
+        "narty": 1,
+        "rower": 1,
+        "wycieczka_szkolna": 1,
+        "spacer": 1
+      },
+      "packedIn": []
+    }
+  ],
+  "pending": {
+    "custom-1798114615324": {
+      "file": "jedzenie_na_podroz_custom_1798114615324_v1.jpg",
+      "ext": "jpg",
+      "version": 1,
+      "feedbackHistory": [],
+      "lastPrompt": "A single packing item: \"Jedzenie na podróż\" (Polish name if not English), in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Square 1:1 composition, empty item with no human hands or person, no text, no labels, no watermark, no extra objects."
+    }
+  }
+}
