@@ -41,6 +41,8 @@ export interface ItemFormValues {
   aiImage?: string;
   /** true = formularz prosi o wygenerowanie nowej grafiki przez GitHub Issue (CREATE / UPDATE) */
   generateAiImage?: boolean;
+  /** opcjonalny opis dla generatora AI (używany tylko przy otwieraniu Issue, nie zapisywany w liście) */
+  imagePrompt?: string;
 }
 
 const clampQty = (n: number) => Math.min(99, Math.max(1, n));

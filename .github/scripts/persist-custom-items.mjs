@@ -720,6 +720,8 @@ async function handleIssueOpened() {
     const attachedImages = extractMarkdownImages(body);
     const usedImageIndices = new Set();
     const itemsNeedingAi = [];
+    const promptById = new Map();
+    const fallbackUpdatePrompt = typeof parsed.imagePrompt === 'string' ? parsed.imagePrompt.trim() : '';
     const warnings = [];
     const generatedIds = [];
 
@@ -737,6 +739,16 @@ async function handleIssueOpened() {
       }
 
       const rawItem = entry.item && typeof entry.item === 'object' ? entry.item : {};
+      const entryPrompt =
+        typeof entry?.imagePrompt === 'string'
+          ? entry.imagePrompt.trim()
+          : typeof rawItem?.imagePrompt === 'string'
+            ? rawItem.imagePrompt.trim()
+            : fallbackUpdatePrompt;
+      if (entryPrompt) {
+        promptById.set(targetId, entryPrompt.slice(0, 400));
+      }
+
       const mergedRaw = {
         ...prevItem,
         ...rawItem,
@@ -812,11 +824,12 @@ async function handleIssueOpened() {
         }
       } else {
         for (const item of itemsNeedingAi) {
+          const initialFeedback = promptById.has(item.id) ? [promptById.get(item.id)] : [];
           try {
-            const { buffer, ext, prompt } = await generateGeminiImage(item.name, []);
+            const { buffer, ext, prompt } = await generateGeminiImage(item.name, initialFeedback);
             const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
             safeWriteFile(previewDir, fileName, buffer);
-            state.pending[item.id] = { file: fileName, ext, version: 1, feedbackHistory: [], lastPrompt: prompt };
+            state.pending[item.id] = { file: fileName, ext, version: 1, feedbackHistory: initialFeedback, lastPrompt: prompt };
             generatedIds.push(item.id);
           } catch (err) {
             warnings.push(`Nie udało się wygenerować grafiki dla „${item.name}”: ${err.message}`);
@@ -850,6 +863,21 @@ async function handleIssueOpened() {
       : [parsed];
   const incoming = rawList.map((entry, idx) => sanitizeItem(entry, idx)).filter(Boolean);
   if (incoming.length === 0) throw new Error('Brak poprawnych przedmiotów do zapisania.');
+
+  const createPromptById = new Map();
+  const fallbackCreatePrompt =
+    !Array.isArray(parsed) && typeof parsed?.imagePrompt === 'string'
+      ? parsed.imagePrompt.trim()
+      : '';
+  rawList.forEach((entry, idx) => {
+    const sanitized = sanitizeItem(entry, idx);
+    if (!sanitized) return;
+    const itemPrompt =
+      typeof entry?.imagePrompt === 'string' ? entry.imagePrompt.trim() : fallbackCreatePrompt;
+    if (itemPrompt) {
+      createPromptById.set(sanitized.id, itemPrompt.slice(0, 400));
+    }
+  });
 
   // Zawsze zapisujemy propozycję najpierw na branchu ai-previews — NIGDY nie dotykamy main bez Approve
   const previewDir = getIssuePreviewDir();
@@ -931,15 +959,16 @@ async function handleIssueOpened() {
       warnings.push('Nie ustawiono sekretu `GEMINI_API_KEY` — nie wygenerowano nowych grafik AI.');
     } else {
       for (const item of itemsNeedingAi) {
+        const initialFeedback = createPromptById.has(item.id) ? [createPromptById.get(item.id)] : [];
         try {
-          const { buffer, ext, prompt } = await generateGeminiImage(item.name, []);
+          const { buffer, ext, prompt } = await generateGeminiImage(item.name, initialFeedback);
           const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
           safeWriteFile(previewDir, fileName, buffer);
           state.pending[item.id] = {
             file: fileName,
             ext,
             version: 1,
-            feedbackHistory: [],
+            feedbackHistory: initialFeedback,
             lastPrompt: prompt,
           };
           generatedIds.push(item.id);

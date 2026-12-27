@@ -25,11 +25,13 @@ export interface UpdateCustomItemInput {
   id: string;
   item: PackingItem;
   generateAiImage?: boolean;
+  imagePrompt?: string;
 }
 
 export interface CreateIssuePayload {
   operation: 'CREATE';
   items: RepoCustomItem[];
+  imagePrompt?: string;
 }
 
 export interface UpdateIssuePayload {
@@ -38,6 +40,7 @@ export interface UpdateIssuePayload {
     id: string;
     item: RepoCustomItem;
     generateAiImage?: boolean;
+    imagePrompt?: string;
   }>;
 }
 
@@ -78,10 +81,12 @@ export function toRepoCustomItem(item: PackingItem, options?: { omitAiImage?: bo
   return clean;
 }
 
-export function formatCreateItemsJson(items: PackingItem[]): string {
+export function formatCreateItemsJson(items: PackingItem[], imagePrompt?: string): string {
+  const trimmedPrompt = imagePrompt?.trim();
   const payload: CreateIssuePayload = {
     operation: 'CREATE',
     items: items.map((item) => toRepoCustomItem(item)),
+    ...(trimmedPrompt ? { imagePrompt: trimmedPrompt } : {}),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -89,11 +94,15 @@ export function formatCreateItemsJson(items: PackingItem[]): string {
 export function formatUpdateItemsJson(updates: UpdateCustomItemInput[]): string {
   const payload: UpdateIssuePayload = {
     operation: 'UPDATE',
-    updates: updates.map(({ id, item, generateAiImage }) => ({
-      id,
-      item: toRepoCustomItem(item, { omitAiImage: generateAiImage }),
-      ...(generateAiImage ? { generateAiImage: true } : {}),
-    })),
+    updates: updates.map(({ id, item, generateAiImage, imagePrompt }) => {
+      const trimmedPrompt = imagePrompt?.trim();
+      return {
+        id,
+        item: toRepoCustomItem(item, { omitAiImage: generateAiImage }),
+        ...(generateAiImage ? { generateAiImage: true } : {}),
+        ...(trimmedPrompt ? { imagePrompt: trimmedPrompt } : {}),
+      };
+    }),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -147,9 +156,13 @@ function buildIssueResult(
 }
 
 /** CREATE (odpowiednik POST): dodaje nowe własne rzeczy do `src/data/customItems.json`. */
-export function buildCreateItemsIssueExport(items: PackingItem[]): IssueExportResult {
+export function buildCreateItemsIssueExport(
+  items: PackingItem[],
+  options?: { imagePrompt?: string },
+): IssueExportResult {
   const cleanItems = items.map((item) => toRepoCustomItem(item));
-  const json = formatCreateItemsJson(items);
+  const trimmedPrompt = options?.imagePrompt?.trim();
+  const json = formatCreateItemsJson(items, trimmedPrompt);
   const inlineImageCount = cleanItems.filter((i) => i.aiImage?.startsWith('data:image/')).length;
   const titleCount = cleanItems.length === 1 ? cleanItems[0].name : `${cleanItems.length} rzeczy`;
   const title = `[custom-items] CREATE: ${titleCount}`;
@@ -157,6 +170,7 @@ export function buildCreateItemsIssueExport(items: PackingItem[]): IssueExportRe
   const headerLines = [
     'Operacja **CREATE** — dodanie nowych własnych rzeczy do `src/data/customItems.json` przez GitHub Actions.',
     '',
+    ...(trimmedPrompt ? [`> Opis grafiki AI: „${trimmedPrompt}”`, ''] : []),
     '💡 **Nowe zdjęcie?** Przeciągnij lub wklej obrazek poniżej (np. z nazwą rzeczy jako opis alt).',
     'Workflow najpierw pokaże podgląd i poczeka na zatwierdzenie przyciskiem **Approve** w GitHub Actions.',
     '',
@@ -181,10 +195,10 @@ export function buildUpdateItemsIssueExport(updates: UpdateCustomItemInput[]): I
   const titleCount = updates.length === 1 ? updates[0].item.name : `${updates.length} rzeczy`;
   const title = `[custom-items] UPDATE: ${titleCount}`;
 
-  const lines = updates.map(
-    (u) =>
-      `- **${u.item.name}** (\`${u.id}\`)${u.generateAiImage ? ' — *wygeneruj nową grafikę AI*' : ''}`,
-  );
+  const lines = updates.map((u) => {
+    const promptNote = u.imagePrompt?.trim() ? ` *(opis: „${u.imagePrompt.trim()}”)*` : '';
+    return `- **${u.item.name}** (\`${u.id}\`)${u.generateAiImage ? ' — *wygeneruj nową grafikę AI*' : ''}${promptNote}`;
+  });
   const headerLines = [
     'Operacja **UPDATE** — aktualizacja istniejących pozycji w `src/data/customItems.json` przez GitHub Actions.',
     '',

@@ -43,6 +43,7 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
   const [aiBusy, setAiBusy] = useState(false);
   const [aiFailure, setAiFailure] = useState('');
   const [aiAvailable, setAiAvailable] = useState(false);
+  const [imagePrompt, setImagePrompt] = useState('');
 
   // Za każdym otwarciem ustawiamy pola od nowa (edycja albo dodawanie)
   useEffect(() => {
@@ -60,6 +61,7 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
     setAiAvailable(AI_FEATURE_ENABLED && isAiConfigured());
     setAiBusy(false);
     setAiFailure('');
+    setImagePrompt('');
     // nowa rzecz: bieżące wybrane kategorie są od razu zaznaczone; w katalogu — nic
     setSelectedCategoryIds(
       editingItem
@@ -120,6 +122,7 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
     const trimmed = name.trim();
     if (!trimmed) return;
     const isGenerate = icon.kind === 'generate';
+    const trimmedPrompt = imagePrompt.trim();
     onSubmit(
       {
         name: trimmed,
@@ -130,6 +133,7 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
         personId,
         categoryIds: selectedCategoryIds,
         ...(isGenerate ? { generateAiImage: true } : {}),
+        ...(isGenerate && trimmedPrompt ? { imagePrompt: trimmedPrompt } : {}),
       },
       editingItem?.id,
     );
@@ -429,6 +433,27 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                     <code>{editingItem ? 'UPDATE' : 'CREATE'}</code>) dla{' '}
                     {name.trim() ? <strong>„{name.trim()}”</strong> : 'tej rzeczy'}.
                   </p>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="ai-image-prompt"
+                    className="block text-[11px] font-bold uppercase text-slate-500"
+                  >
+                    Opis grafiki <span className="normal-case font-medium text-slate-400">(opcjonalnie)</span>
+                  </label>
+                  <textarea
+                    id="ai-image-prompt"
+                    rows={2}
+                    maxLength={400}
+                    value={imagePrompt}
+                    onChange={(e) => {
+                      setImagePrompt(e.target.value);
+                      if (icon.kind !== 'generate') setIcon({ kind: 'generate' });
+                    }}
+                    placeholder="np. ciemnozielone, srebrna klamra, otwarte wnętrze, bez napisów..."
+                    className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-slate-800 resize-y"
+                  />
                 </div>
 
                 <button

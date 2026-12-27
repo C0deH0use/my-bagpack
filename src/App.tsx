@@ -521,8 +521,15 @@ export default function App() {
         const target = nextItems.find((i) => i.id === id);
         if (target) {
           const result = REPO_CUSTOM_ITEM_IDS.has(id)
-            ? buildUpdateItemsIssueExport([{ id, item: target, generateAiImage: true }])
-            : buildCreateItemsIssueExport([target]);
+            ? buildUpdateItemsIssueExport([
+                {
+                  id,
+                  item: target,
+                  generateAiImage: true,
+                  ...(values.imagePrompt ? { imagePrompt: values.imagePrompt } : {}),
+                },
+              ])
+            : buildCreateItemsIssueExport([target], { imagePrompt: values.imagePrompt });
           if (result.needsClipboardPaste) {
             void navigator.clipboard.writeText(result.json).catch(() => {});
           }
@@ -537,7 +544,7 @@ export default function App() {
       if (values.generateAiImage) {
         const created = nextItems[nextItems.length - 1];
         if (created) {
-          const result = buildCreateItemsIssueExport([created]);
+          const result = buildCreateItemsIssueExport([created], { imagePrompt: values.imagePrompt });
           if (result.needsClipboardPaste) {
             void navigator.clipboard.writeText(result.json).catch(() => {});
           }
