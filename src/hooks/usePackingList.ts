@@ -49,6 +49,21 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Uzupełnia brakujący aiImage w customItems, jeśli repozytorium ma już wygenerowaną grafikę. */
+function backfillCustomImages(list: PackingItem[]): { next: PackingItem[]; changed: boolean } {
+  const defaultById = new Map(DEFAULT_ITEMS.map((d) => [d.id, d]));
+  let changed = false;
+  const next = list.map((item) => {
+    const fb = defaultById.get(item.id);
+    if (fb?.aiImage && !item.aiImage) {
+      changed = true;
+      return { ...item, aiImage: fb.aiImage };
+    }
+    return item;
+  });
+  return { next, changed };
+}
+
 export function usePackingList() {
   const [items, setItems] = useState<PackingItem[]>(() => loadStoredItems(DEFAULT_ITEMS));
   const [customItems, setCustomItems] = useState<PackingItem[]>(() => loadStoredCustomItems());
@@ -537,7 +552,8 @@ export function usePackingList() {
     try {
       const remote = await pullItemsFromCloud();
       if (remote) {
-        const nextCustom = remote.customItems ?? extractCustomItems(remote.items, DEFAULT_ITEMS);
+        const rawCustom = remote.customItems ?? extractCustomItems(remote.items, DEFAULT_ITEMS);
+        const { next: nextCustom } = backfillCustomImages(rawCustom);
         const nextItems = enrichWithDefaults(remote.items, DEFAULT_ITEMS, nextCustom);
         commit(nextItems, {
           cloud: false,
@@ -566,12 +582,13 @@ export function usePackingList() {
         customChanged = true;
       }
     }
-    const nextCustom = customChanged ? [...mergedCustomMap.values()] : customItemsRef.current;
+    const { next: backfilledCustom, changed: customBackfilled } = backfillCustomImages([...mergedCustomMap.values()]);
+    const nextCustom = customChanged || customBackfilled ? backfilledCustom : customItemsRef.current;
     const cleaned = enrichWithDefaults(itemsRef.current, DEFAULT_ITEMS, nextCustom);
-    if (customChanged || JSON.stringify(cleaned) !== JSON.stringify(itemsRef.current)) {
+    if (customChanged || customBackfilled || JSON.stringify(cleaned) !== JSON.stringify(itemsRef.current)) {
       commit(cleaned, {
         cloud: isCloudConnected(),
-        ...(customChanged ? { customItems: nextCustom } : {}),
+        ...(customChanged || customBackfilled ? { customItems: nextCustom } : {}),
       });
     }
     void pullFromCloud();

@@ -145,12 +145,25 @@ export function AdminPanel({
     ]);
     const byId = new Map<string, PackingItem>();
 
-    for (const item of REPO_CUSTOM_ITEMS) byId.set(item.id, item);
-    for (const item of localSnapshot) byId.set(item.id, item);
+    const upsert = (item: PackingItem) => {
+      const prev = byId.get(item.id);
+      if (!prev) {
+        byId.set(item.id, item);
+        return;
+      }
+      byId.set(item.id, {
+        ...item,
+        ...(item.aiImage ? {} : prev.aiImage ? { aiImage: prev.aiImage } : {}),
+      });
+    };
+
+    for (const item of REPO_CUSTOM_ITEMS) upsert(item);
+    for (const item of localSnapshot) upsert(item);
+    for (const item of customItems) upsert(item);
+    // items są już wzbogacone przez enrichWithDefaults (np. uzupełniony aiImage z repozytorium)
     for (const item of items) {
-      if (item.isCustom || REPO_CUSTOM_ITEM_IDS.has(item.id)) byId.set(item.id, item);
+      if (item.isCustom || REPO_CUSTOM_ITEM_IDS.has(item.id)) upsert(item);
     }
-    for (const item of customItems) byId.set(item.id, item);
 
     return [...byId.values()]
       .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
