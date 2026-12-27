@@ -86,6 +86,21 @@
     "aiImage": "/items/jedzenie_na_podroz_custom_1798114615324.jpg"
   },
   {
+    "id": "custom-1798398801785",
+    "personId": "marek",
+    "name": "Krawat",
+    "svgKey": "",
+    "emoji": "📦",
+    "categoryIds": [
+      "wyjazd"
+    ],
+    "quantities": {
+      "wyjazd": 1
+    },
+    "packedIn": [],
+    "aiImage": "/items/krawat_custom_1798398801785.jpg"
+  },
+  {
     "id": "custom-1798113989366",
     "personId": "marek",
     "name": "Pasek do spodni",
