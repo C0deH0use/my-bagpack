@@ -7,6 +7,8 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB
 /** Bezpieczny limit długości URL dla przeglądarek przy otwieraniu nowego Issue na GitHubie */
 const MAX_ISSUE_URL_LENGTH = 6500;
 
+export type IssueOperation = 'CREATE' | 'UPDATE' | 'DELETE';
+
 export interface RepoCustomItem {
   id: string;
   personId: string;
@@ -19,7 +21,33 @@ export interface RepoCustomItem {
   aiImage?: string;
 }
 
+export interface UpdateCustomItemInput {
+  id: string;
+  item: PackingItem;
+  generateAiImage?: boolean;
+}
+
+export interface CreateIssuePayload {
+  operation: 'CREATE';
+  items: RepoCustomItem[];
+}
+
+export interface UpdateIssuePayload {
+  operation: 'UPDATE';
+  updates: Array<{
+    id: string;
+    item: RepoCustomItem;
+    generateAiImage?: boolean;
+  }>;
+}
+
+export interface DeleteIssuePayload {
+  operation: 'DELETE';
+  ids: string[];
+}
+
 export interface IssueExportResult {
+  operation: IssueOperation;
   url: string;
   json: string;
   /** true = JSON nie zmieścił się w URL — skopiuj go ze schowka i wklej do treści Issue */
@@ -29,7 +57,7 @@ export interface IssueExportResult {
 }
 
 /** Konwertuje rzecz na czysty format katalogowy do zapisu w `src/data/customItems.json`. */
-export function toRepoCustomItem(item: PackingItem): RepoCustomItem {
+export function toRepoCustomItem(item: PackingItem, options?: { omitAiImage?: boolean }): RepoCustomItem {
   const quantities: Record<string, number> = {};
   for (const catId of item.categoryIds) {
     quantities[catId] = item.quantities[catId] ?? 1;
@@ -44,41 +72,54 @@ export function toRepoCustomItem(item: PackingItem): RepoCustomItem {
     quantities,
     packedIn: [],
   };
-  if (item.aiImage) {
+  if (item.aiImage && !options?.omitAiImage) {
     clean.aiImage = item.aiImage;
   }
   return clean;
 }
 
-export function formatCustomItemsJson(items: PackingItem[]): string {
-  return JSON.stringify(items.map(toRepoCustomItem), null, 2);
+export function formatCreateItemsJson(items: PackingItem[]): string {
+  const payload: CreateIssuePayload = {
+    operation: 'CREATE',
+    items: items.map((item) => toRepoCustomItem(item)),
+  };
+  return JSON.stringify(payload, null, 2);
 }
 
-/**
- * Buduje link do nowego Issue na GitHubie z prefiksem `[custom-items]`.
- * Zero tokenu w przeglądarce — autoryzacja odbywa się przez normalne logowanie na github.com,
- * a GitHub Action sprawdza autora Issue po stronie serwera.
- */
-export function buildCustomItemsIssueExport(items: PackingItem[]): IssueExportResult {
-  const cleanItems = items.map(toRepoCustomItem);
-  const json = JSON.stringify(cleanItems, null, 2);
-  const inlineImageCount = cleanItems.filter((i) => i.aiImage?.startsWith('data:image/')).length;
+export function formatUpdateItemsJson(updates: UpdateCustomItemInput[]): string {
+  const payload: UpdateIssuePayload = {
+    operation: 'UPDATE',
+    updates: updates.map(({ id, item, generateAiImage }) => ({
+      id,
+      item: toRepoCustomItem(item, { omitAiImage: generateAiImage }),
+      ...(generateAiImage ? { generateAiImage: true } : {}),
+    })),
+  };
+  return JSON.stringify(payload, null, 2);
+}
 
-  const titleCount = cleanItems.length === 1 ? cleanItems[0].name : `${cleanItems.length} rzeczy`;
-  const title = `[custom-items] Dodaj do katalogu: ${titleCount}`;
+export function formatDeleteItemsJson(items: PackingItem[]): string {
+  const payload: DeleteIssuePayload = {
+    operation: 'DELETE',
+    ids: items.map((i) => i.id),
+  };
+  return JSON.stringify(payload, null, 2);
+}
 
-  const headerLines = [
-    'Automatyczny zapis własnych rzeczy do `src/data/customItems.json` przez GitHub Actions.',
-    '',
-    '💡 **Nowe zdjęcie?** Przeciągnij lub wklej obrazek poniżej (np. z nazwą rzeczy jako opis alt) — GitHub Action zapisze go w `public/items/` i podepnie automatycznie.',
-    '',
-  ];
-
+function buildIssueResult(
+  operation: IssueOperation,
+  title: string,
+  headerLines: string[],
+  json: string,
+  fallbackJson: string,
+  inlineImageCount = 0,
+): IssueExportResult {
   const fullBody = [...headerLines, '```json', json, '```'].join('\n');
   const fullUrl = `${GITHUB_REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(fullBody)}`;
 
   if (inlineImageCount === 0 && fullUrl.length <= MAX_ISSUE_URL_LENGTH) {
     return {
+      operation,
       url: fullUrl,
       json,
       needsClipboardPaste: false,
@@ -86,18 +127,18 @@ export function buildCustomItemsIssueExport(items: PackingItem[]): IssueExportRe
     };
   }
 
-  // Jeśli JSON jest duży (np. zawiera inline obrazek data URL), przygotowujemy krótszy szablon Issue
   const pasteBody = [
     ...headerLines,
     '⚠️ Lista jest za duża dla adresu URL (lub zawiera osadzone obrazki). **Wklej tutaj skopiowany JSON** (`Ctrl+V` / `Cmd+V`):',
     '',
     '```json',
-    '[]',
+    fallbackJson,
     '```',
   ].join('\n');
   const shortUrl = `${GITHUB_REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(pasteBody)}`;
 
   return {
+    operation,
     url: shortUrl,
     json,
     needsClipboardPaste: true,
@@ -105,34 +146,76 @@ export function buildCustomItemsIssueExport(items: PackingItem[]): IssueExportRe
   };
 }
 
-export interface DeleteItemsIssuePayload {
-  action: 'delete';
-  ids: string[];
+/** CREATE (odpowiednik POST): dodaje nowe własne rzeczy do `src/data/customItems.json`. */
+export function buildCreateItemsIssueExport(items: PackingItem[]): IssueExportResult {
+  const cleanItems = items.map((item) => toRepoCustomItem(item));
+  const json = formatCreateItemsJson(items);
+  const inlineImageCount = cleanItems.filter((i) => i.aiImage?.startsWith('data:image/')).length;
+  const titleCount = cleanItems.length === 1 ? cleanItems[0].name : `${cleanItems.length} rzeczy`;
+  const title = `[custom-items] CREATE: ${titleCount}`;
+
+  const headerLines = [
+    'Operacja **CREATE** — dodanie nowych własnych rzeczy do `src/data/customItems.json` przez GitHub Actions.',
+    '',
+    '💡 **Nowe zdjęcie?** Przeciągnij lub wklej obrazek poniżej (np. z nazwą rzeczy jako opis alt).',
+    'Workflow najpierw pokaże podgląd i poczeka na zatwierdzenie przyciskiem **Approve** w GitHub Actions.',
+    '',
+  ];
+
+  return buildIssueResult(
+    'CREATE',
+    title,
+    headerLines,
+    json,
+    '{"operation":"CREATE","items":[]}',
+    inlineImageCount,
+  );
 }
 
-export function formatDeleteItemsJson(items: PackingItem[]): string {
-  const payload: DeleteItemsIssuePayload = {
-    action: 'delete',
-    ids: items.map((i) => i.id),
-  };
-  return JSON.stringify(payload, null, 2);
+/** UPDATE (odpowiednik PATCH/PUT po ID): aktualizuje istniejące rzeczy w `src/data/customItems.json`. */
+export function buildUpdateItemsIssueExport(updates: UpdateCustomItemInput[]): IssueExportResult {
+  const json = formatUpdateItemsJson(updates);
+  const inlineImageCount = updates.filter(
+    (u) => !u.generateAiImage && u.item.aiImage?.startsWith('data:image/'),
+  ).length;
+  const titleCount = updates.length === 1 ? updates[0].item.name : `${updates.length} rzeczy`;
+  const title = `[custom-items] UPDATE: ${titleCount}`;
+
+  const lines = updates.map(
+    (u) =>
+      `- **${u.item.name}** (\`${u.id}\`)${u.generateAiImage ? ' — *wygeneruj nową grafikę AI*' : ''}`,
+  );
+  const headerLines = [
+    'Operacja **UPDATE** — aktualizacja istniejących pozycji w `src/data/customItems.json` przez GitHub Actions.',
+    '',
+    'Pozycje do aktualizacji:',
+    ...lines,
+    '',
+    'Workflow najpierw pokaże podgląd (dotychczasowa grafika zostaje bez zmian do czasu zatwierdzenia) i poczeka na przycisk **Approve**.',
+    '',
+  ];
+
+  return buildIssueResult(
+    'UPDATE',
+    title,
+    headerLines,
+    json,
+    '{"operation":"UPDATE","updates":[]}',
+    inlineImageCount,
+  );
 }
 
-/**
- * Buduje link do Issue na GitHubie z żądaniem trwałego usunięcia wybranych rzeczy
- * z `src/data/customItems.json` (oraz nieużywanych grafik z `public/items/`).
- * Workflow zawsze najpierw pokazuje podgląd i czeka na `/ok`.
- */
-export function buildDeleteCustomItemsIssueExport(items: PackingItem[]): IssueExportResult {
+/** DELETE (odpowiednik DELETE po ID): trwale usuwa wybrane rzeczy z `src/data/customItems.json`. */
+export function buildDeleteItemsIssueExport(items: PackingItem[]): IssueExportResult {
   const json = formatDeleteItemsJson(items);
   const titleCount = items.length === 1 ? items[0].name : `${items.length} rzeczy`;
-  const title = `[custom-items] Usuń z katalogu: ${titleCount}`;
+  const title = `[custom-items] DELETE: ${titleCount}`;
 
   const itemListLines = items.map(
     (item) => `- **${item.name}** (\`${item.id}\`)${item.aiImage ? ` — grafika: \`${item.aiImage}\`` : ''}`,
   );
   const headerLines = [
-    'Trwałe usunięcie wybranych własnych rzeczy z `src/data/customItems.json` przez GitHub Actions.',
+    'Operacja **DELETE** — trwałe usunięcie wybranych własnych rzeczy z `src/data/customItems.json` przez GitHub Actions.',
     '',
     'Pozycje do usunięcia:',
     ...itemListLines,
@@ -141,33 +224,5 @@ export function buildDeleteCustomItemsIssueExport(items: PackingItem[]): IssueEx
     '',
   ];
 
-  const fullBody = [...headerLines, '```json', json, '```'].join('\n');
-  const fullUrl = `${GITHUB_REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(fullBody)}`;
-
-  if (fullUrl.length <= MAX_ISSUE_URL_LENGTH) {
-    return {
-      url: fullUrl,
-      json,
-      needsClipboardPaste: false,
-      inlineImageCount: 0,
-    };
-  }
-
-  const pasteBody = [
-    'Trwałe usunięcie wybranych własnych rzeczy z `src/data/customItems.json` przez GitHub Actions.',
-    '',
-    '⚠️ Lista jest za duża dla adresu URL. **Wklej tutaj skopiowany JSON** (`Ctrl+V` / `Cmd+V`):',
-    '',
-    '```json',
-    '{"action":"delete","ids":[]}',
-    '```',
-  ].join('\n');
-  const shortUrl = `${GITHUB_REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(pasteBody)}`;
-
-  return {
-    url: shortUrl,
-    json,
-    needsClipboardPaste: true,
-    inlineImageCount: 0,
-  };
+  return buildIssueResult('DELETE', title, headerLines, json, '{"operation":"DELETE","ids":[]}');
 }

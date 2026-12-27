@@ -119,14 +119,17 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
+    const isGenerate = icon.kind === 'generate';
     onSubmit(
       {
         name: trimmed,
         emoji: icon.kind === 'emoji' ? icon.value : editingItem?.emoji || '📦',
-        svgKey: icon.kind === 'svg' ? icon.key : '',
-        aiImage: icon.kind === 'ai' ? icon.url : '',
+        svgKey: icon.kind === 'svg' ? icon.key : isGenerate ? editingItem?.svgKey || '' : '',
+        // Przy wyborze „Wygeneruj AI” zachowujemy dotychczasowy obrazek jako domyślny do czasu zatwierdzenia Issue
+        aiImage: icon.kind === 'ai' ? icon.url : isGenerate ? editingItem?.aiImage || '' : '',
         personId,
         categoryIds: selectedCategoryIds,
+        ...(isGenerate ? { generateAiImage: true } : {}),
       },
       editingItem?.id,
     );
@@ -183,8 +186,15 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
               <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1.5 shrink-0 shadow-xs overflow-hidden">
                 {icon.kind === 'ai' ? (
                   <img src={getItemImageUrl(icon.url)} alt="Wybrana grafika" className="w-full h-full object-contain" />
+                ) : icon.kind === 'generate' && editingItem?.aiImage ? (
+                  <img src={getItemImageUrl(editingItem.aiImage)} alt="Aktualna grafika" className="w-full h-full object-contain" />
+                ) : icon.kind === 'generate' && editingItem?.svgKey ? (
+                  <div
+                    className="w-full h-full p-0.5"
+                    dangerouslySetInnerHTML={{ __html: SVG_DRAWINGS[editingItem.svgKey] || '' }}
+                  />
                 ) : icon.kind === 'generate' ? (
-                  <span className="text-3xl select-none">✨</span>
+                  <span className="text-3xl select-none">{editingItem?.emoji || '✨'}</span>
                 ) : icon.kind === 'svg' ? (
                   <div
                     className="w-full h-full p-0.5"
@@ -412,10 +422,12 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                     ✨ Wygeneruj nową ilustrację 2D Cartoon
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Zapisz rzecz z tą opcją (bez wybierania obrazka z katalogu). Po wysłaniu przez{' '}
-                    <strong>Ustawienia → GitHub Issue</strong>, workflow wygeneruje propozycję grafiki z nazwy{' '}
-                    {name.trim() ? <strong>„{name.trim()}”</strong> : 'rzeczy'} i poprosi o zatwierdzenie{' '}
-                    przyciskiem <strong>Approve</strong> w GitHub Actions przed zapisem w <code>main</code>.
+                    {editingItem
+                      ? 'Do czasu zatwierdzenia nowej grafiki przyciskiem Approve zachowamy dotychczasową jako domyślną. '
+                      : 'Do czasu wygenerowania i zatwierdzenia grafiki przyciskiem Approve rzecz pokaże domyślną ikonę. '}
+                    Po kliknięciu <strong>Zapisz rzecz</strong> od razu otworzymy gotowe GitHub Issue (
+                    <code>{editingItem ? 'UPDATE' : 'CREATE'}</code>) dla{' '}
+                    {name.trim() ? <strong>„{name.trim()}”</strong> : 'tej rzeczy'}.
                   </p>
                 </div>
 

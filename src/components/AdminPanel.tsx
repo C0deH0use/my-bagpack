@@ -6,9 +6,11 @@ import { personById } from '../data/persons';
 import { SVG_DRAWINGS } from '../data/svgDrawings';
 import { getGistId, getToken } from '../lib/gist';
 import {
-  buildCustomItemsIssueExport,
-  buildDeleteCustomItemsIssueExport,
-  formatCustomItemsJson,
+  buildCreateItemsIssueExport,
+  buildDeleteItemsIssueExport,
+  buildUpdateItemsIssueExport,
+  formatCreateItemsJson,
+  formatUpdateItemsJson,
   GITHUB_REPO_URL,
   toRepoCustomItem,
 } from '../lib/githubRepo';
@@ -261,7 +263,21 @@ export function AdminPanel({
       return;
     }
 
-    const result = buildCustomItemsIssueExport(targetItems);
+    const toCreate = targetItems.filter((item) => !REPO_CUSTOM_ITEM_IDS.has(item.id));
+    const toUpdate = targetItems.filter((item) => REPO_CUSTOM_ITEM_IDS.has(item.id));
+
+    if (toCreate.length > 0 && toUpdate.length > 0) {
+      setCustomMessage({
+        text: `Zaznaczono jednocześnie nowe (${toCreate.length}) i istniejące w repozytorium (${toUpdate.length}) pozycje. Wyślij osobno CREATE (nowe) i UPDATE (zmienione).`,
+        isError: true,
+      });
+      return;
+    }
+
+    const result =
+      toUpdate.length > 0
+        ? buildUpdateItemsIssueExport(toUpdate.map((item) => ({ id: item.id, item })))
+        : buildCreateItemsIssueExport(toCreate);
 
     if (result.needsClipboardPaste) {
       try {
@@ -269,8 +285,8 @@ export function AdminPanel({
         setCustomMessage({
           text:
             result.inlineImageCount > 0
-              ? 'Skopiowano JSON ze zdjęciami do schowka! W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V), kliknij Create i zatwierdź przyciskiem Approve w GitHub Actions.'
-              : 'Skopiowano JSON do schowka (lista była za duża na URL). W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V) i kliknij Create.',
+              ? `Skopiowano JSON (${result.operation}) ze zdjęciami do schowka! W otwartym Issue wklej go (Ctrl+V / Cmd+V), kliknij Create i zatwierdź przyciskiem Approve.`
+              : `Skopiowano JSON (${result.operation}) do schowka (lista była za duża na URL). W otwartym Issue wklej go (Ctrl+V / Cmd+V) i kliknij Create.`,
           isError: false,
         });
       } catch {
@@ -281,7 +297,7 @@ export function AdminPanel({
       }
     } else {
       setCustomMessage({
-        text: `Otwarto GitHub Issue dla ${targetItems.length} rzeczy — kliknij Create. Workflow pokaże podgląd i poczeka na przycisk Approve w GitHub Actions.`,
+        text: `Otwarto GitHub Issue (${result.operation}) dla ${targetItems.length} rzeczy — kliknij Create. Workflow pokaże podgląd i poczeka na przycisk Approve.`,
         isError: false,
       });
     }
@@ -298,13 +314,13 @@ export function AdminPanel({
       return;
     }
 
-    const result = buildDeleteCustomItemsIssueExport(targetItems);
+    const result = buildDeleteItemsIssueExport(targetItems);
 
     if (result.needsClipboardPaste) {
       try {
         await navigator.clipboard.writeText(result.json);
         setCustomMessage({
-          text: 'Skopiowano JSON usuwania do schowka! W otwartym Issue wklej go (Ctrl+V / Cmd+V), kliknij Create i zatwierdź przyciskiem Approve w GitHub Actions.',
+          text: 'Skopiowano JSON (DELETE) do schowka! W otwartym Issue wklej go (Ctrl+V / Cmd+V), kliknij Create i zatwierdź przyciskiem Approve.',
           isError: false,
         });
       } catch {
@@ -315,7 +331,7 @@ export function AdminPanel({
       }
     } else {
       setCustomMessage({
-        text: `Otwarto Issue trwałego usunięcia (${targetItems.length} rzeczy). Kliknij Create — workflow pokaże podgląd i poczeka na przycisk Approve w GitHub Actions.`,
+        text: `Otwarto Issue DELETE (${targetItems.length} rzeczy). Kliknij Create — workflow pokaże podgląd i poczeka na przycisk Approve.`,
         isError: false,
       });
     }
@@ -323,9 +339,17 @@ export function AdminPanel({
     window.open(result.url, '_blank', 'noopener,noreferrer');
   };
 
+  const buildSelectedJson = () => {
+    const toUpdate = selectedItems.filter((item) => REPO_CUSTOM_ITEM_IDS.has(item.id));
+    if (toUpdate.length === selectedItems.length && toUpdate.length > 0) {
+      return formatUpdateItemsJson(toUpdate.map((item) => ({ id: item.id, item })));
+    }
+    return formatCreateItemsJson(selectedItems);
+  };
+
   const handleCopyCustomItemsJson = async () => {
     if (selectedItems.length === 0) return;
-    const json = formatCustomItemsJson(selectedItems);
+    const json = buildSelectedJson();
     try {
       await navigator.clipboard.writeText(json);
       setCustomMessage({ text: `Skopiowano JSON (${selectedItems.length} rzeczy) 📋`, isError: false });
@@ -336,7 +360,7 @@ export function AdminPanel({
 
   const handleDownloadCustomItemsJson = () => {
     if (selectedItems.length === 0) return;
-    const json = formatCustomItemsJson(selectedItems);
+    const json = buildSelectedJson();
     const blob = new Blob([json + '\n'], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

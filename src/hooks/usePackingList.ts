@@ -39,6 +39,8 @@ export interface ItemFormValues {
   categoryIds: string[];
   /** obrazek AI (data URL); pusty string = bez obrazka */
   aiImage?: string;
+  /** true = formularz prosi o wygenerowanie nowej grafiki przez GitHub Issue (CREATE / UPDATE) */
+  generateAiImage?: boolean;
 }
 
 const clampQty = (n: number) => Math.min(99, Math.max(1, n));

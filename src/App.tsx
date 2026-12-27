@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Category, PackingItem, Person } from './types';
 import { CATEGORIES } from './data/categories';
+import { REPO_CUSTOM_ITEM_IDS } from './data/defaultItems';
 import { ALL_PERSONS_ID, FAMILY_MEMBERS, PERSONS, SHARED_PERSON, SHARED_PERSON_ID, personById } from './data/persons';
 import { usePackingList, type ItemFormValues } from './hooks/usePackingList';
 import { normalizeItems } from './lib/items';
+import {
+  buildCreateItemsIssueExport,
+  buildUpdateItemsIssueExport,
+} from './lib/githubRepo';
 import { playSound } from './lib/sounds';
 import { Header } from './components/Header';
 import { CategoryTabs } from './components/CategoryTabs';
@@ -511,9 +516,37 @@ export default function App() {
 
   const handleSubmitItem = (values: ItemFormValues, id?: string) => {
     if (id) {
-      list.updateItem(id, values);
+      const nextItems = list.updateItem(id, values);
+      if (values.generateAiImage) {
+        const target = nextItems.find((i) => i.id === id);
+        if (target) {
+          const result = REPO_CUSTOM_ITEM_IDS.has(id)
+            ? buildUpdateItemsIssueExport([{ id, item: target, generateAiImage: true }])
+            : buildCreateItemsIssueExport([target]);
+          if (result.needsClipboardPaste) {
+            void navigator.clipboard.writeText(result.json).catch(() => {});
+          }
+          window.open(result.url, '_blank', 'noopener,noreferrer');
+          showToast(
+            `Otwarto Issue ${result.operation} na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.`,
+          );
+        }
+      }
     } else {
-      list.addItem(values);
+      const nextItems = list.addItem(values);
+      if (values.generateAiImage) {
+        const created = nextItems[nextItems.length - 1];
+        if (created) {
+          const result = buildCreateItemsIssueExport([created]);
+          if (result.needsClipboardPaste) {
+            void navigator.clipboard.writeText(result.json).catch(() => {});
+          }
+          window.open(result.url, '_blank', 'noopener,noreferrer');
+          showToast(
+            'Otwarto Issue CREATE na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.',
+          );
+        }
+      }
     }
     setItemModalOpen(false);
     setEditingItem(null);
