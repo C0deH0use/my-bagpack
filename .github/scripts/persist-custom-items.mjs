@@ -282,6 +282,7 @@ async function geminiFetch(model, body) {
 function buildImagePrompt(itemName, feedbackHistory) {
   const parts = [
     `A single packing item: "${itemName}" (Polish name if not English),`,
+    'shown completely unfolded and laid out flat in full front-facing view (never folded, stacked, or rolled up),',
     'in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls).',
     'Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights,',
     'centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath.',

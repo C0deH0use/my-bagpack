@@ -54,7 +54,7 @@ PROMPTS = [
     },
     {
         "filename": "skarpetki.jpg",
-        "prompt": "A cheerful pair of clean, folded cotton crew socks laid side-by-side at a cozy 3/4 perspective angle, in a 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: High-quality soft woven combed cotton in warm heather-grey fabric, with vibrant contrasting sunny-yellow or turquoise-blue reinforced heel cups, toe caps, and ribbed top cuffs. Subtle ribbed texture along the ankles, gentle organic fabric curves and folds. Bold dark ink outlines, smooth flat cel-shading with soft highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty socks (no human feet), no text, no watermark."
+        "prompt": "A cheerful pair of clean, completely unfolded cotton crew socks laid flat side-by-side at a cozy 3/4 perspective angle, in a 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: High-quality soft woven combed cotton in warm heather-grey fabric, with vibrant contrasting sunny-yellow or turquoise-blue reinforced heel cups, toe caps, and ribbed top cuffs. Subtle ribbed texture along the ankles, gentle organic fabric curves. Bold dark ink outlines, smooth flat cel-shading with soft highlights, centered composition isolated on a pure flat solid white background (#ffffff) with a soft subtle grey drop shadow underneath. Empty socks (no human feet), no text, no watermark."
     },
     {
         "filename": "skarpety_narciarskie.jpg",
@@ -64,15 +64,15 @@ PROMPTS = [
     # Grupa B: Koce
     {
         "filename": "koc_pleciony.jpg",
-        "prompt": "A cozy, luxurious wool tartan plaid throw blanket (pled) neatly folded with soft fringe tassels draping down on one side, tied with a decorative fabric ribbon, in a charming 2D cartoon cel-shaded animation series style. Pattern: rich classic tartan plaid in deep forest green, navy blue, and warm burgundy lines. Clean bold dark ink outlines, smooth flat cel-shading, soft fabric drape. Centered on a pure solid flat white background (#ffffff) with a soft subtle drop shadow underneath. No text, no watermark."
+        "prompt": "A cozy, luxurious wool tartan plaid throw blanket (pled) completely unfolded and laid out flat in full rectangular view with soft fringe tassels along both ends, in a charming 2D cartoon cel-shaded animation series style. Pattern: rich classic tartan plaid in deep forest green, navy blue, and warm burgundy lines. Clean bold dark ink outlines, smooth flat cel-shading, soft fabric drape. Centered on a pure solid flat white background (#ffffff) with a soft subtle drop shadow underneath. No text, no watermark."
     },
     {
         "filename": "koc_czarny.jpg",
-        "prompt": "A cozy, thick solid deep jet-black fleece travel and car blanket, neatly folded in a clean rectangular stack in a charming 2D cartoon cel-shaded animation series style. Features: rich jet black soft fleece fabric with visible plush thickness and cozy rounded fabric folds, subtle charcoal grey highlights along the folded edges so the black form and depth are clearly visible and defined. Clean bold dark ink outlines, smooth cel-shading, Bluey and Gravity Falls aesthetic. Centered on a pure solid flat white background (#ffffff) with a soft subtle grey drop shadow underneath. No patterns, no stripes, no text, no watermark."
+        "prompt": "A cozy, thick solid deep jet-black fleece travel and car blanket, completely unfolded and laid out flat in full rectangular view in a charming 2D cartoon cel-shaded animation series style. Features: rich jet black soft fleece fabric with visible plush thickness and subtle charcoal grey highlights along the edges so the black form and depth are clearly visible and defined. Clean bold dark ink outlines, smooth cel-shading, Bluey and Gravity Falls aesthetic. Centered on a pure solid flat white background (#ffffff) with a soft subtle grey drop shadow underneath. No patterns, no stripes, no text, no watermark."
     },
     {
         "filename": "kocyk_tymek.jpg",
-        "prompt": "A tender and soft baby knit blanket neatly laid out with one corner gently folded over, in a charming 2D cartoon cel-shaded animation series style. Features: delicate honeycomb waffle knit texture, soft soothing pastel sage mint or warm oatmeal cream cotton. Clean bold dark ink outlines, gentle fabric folds, cozy and sweet Bluey aesthetic. Isolated on a pure solid flat white background (#ffffff) with a soft subtle drop shadow underneath. No baby, no text, no watermark."
+        "prompt": "A tender and soft baby knit blanket completely unfolded and laid out flat in full view, in a charming 2D cartoon cel-shaded animation series style. Features: delicate honeycomb waffle knit texture, soft soothing pastel sage mint or warm oatmeal cream cotton. Clean bold dark ink outlines, cozy and sweet Bluey aesthetic. Isolated on a pure solid flat white background (#ffffff) with a soft subtle drop shadow underneath. No baby, no text, no watermark."
     },
 
     # Grupa C: Napoje, Higiena & Apteczka
@@ -202,7 +202,7 @@ PROMPTS = [
     },
     {
         "filename": "rozek_niemowlecy.jpg",
-        "prompt": "A cozy quilted baby swaddle wrap blanket (rożek niemowlęcy / becik) neatly folded and tied around the middle with a pastel sky-blue ribbon bow, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: warm cream outer cotton with tiny sky-blue stars and soft sky-blue inner lining visible in the V-shaped top hood. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. No baby, no text, no watermark."
+        "prompt": "A cozy quilted baby swaddle wrap blanket (rożek niemowlęcy / becik) completely unfolded and laid out flat open so the full square shape and soft ribbon ties are clearly visible, in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls). Features: warm cream outer cotton with tiny sky-blue stars and soft sky-blue inner lining visible across the open interior. Bold clean dark ink outlines, pure white background (#ffffff) with soft drop shadow. No baby, no text, no watermark."
     },
     {
         "filename": "grzebien.jpg",
@@ -280,6 +280,9 @@ PROMPTS = [
     }
 ]
 
+NO_FOLD_RULE = " Always show the item completely unfolded and laid out flat in full view (never folded, stacked, or rolled up)."
+
+
 def main():
     client = genai.Client(api_key=API_KEY)
     
@@ -311,7 +314,7 @@ def main():
             # Użycie oficjalnego modelu Imagen 3 z Google GenAI SDK
             result = client.models.generate_images(
                 model="imagen-3.0-generate-002",
-                prompt=item["prompt"],
+                prompt=item["prompt"] + NO_FOLD_RULE,
                 config=types.GenerateImagesConfig(
                     number_of_images=1,
                     aspect_ratio="1:1",
