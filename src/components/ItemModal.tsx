@@ -414,8 +414,8 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Zapisz rzecz z tą opcją (bez wybierania obrazka z katalogu). Po wysłaniu przez{' '}
                     <strong>Ustawienia → GitHub Issue</strong>, workflow wygeneruje propozycję grafiki z nazwy{' '}
-                    {name.trim() ? <strong>„{name.trim()}”</strong> : 'rzeczy'} i poprosi o Twoją akceptację{' '}
-                    (<code>/ok</code>) przed zapisem w <code>main</code>.
+                    {name.trim() ? <strong>„{name.trim()}”</strong> : 'rzeczy'} i poprosi o zatwierdzenie{' '}
+                    przyciskiem <strong>Approve</strong> w GitHub Actions przed zapisem w <code>main</code>.
                   </p>
                 </div>
 

@@ -104,3 +104,70 @@ export function buildCustomItemsIssueExport(items: PackingItem[]): IssueExportRe
     inlineImageCount,
   };
 }
+
+export interface DeleteItemsIssuePayload {
+  action: 'delete';
+  ids: string[];
+}
+
+export function formatDeleteItemsJson(items: PackingItem[]): string {
+  const payload: DeleteItemsIssuePayload = {
+    action: 'delete',
+    ids: items.map((i) => i.id),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+/**
+ * Buduje link do Issue na GitHubie z żądaniem trwałego usunięcia wybranych rzeczy
+ * z `src/data/customItems.json` (oraz nieużywanych grafik z `public/items/`).
+ * Workflow zawsze najpierw pokazuje podgląd i czeka na `/ok`.
+ */
+export function buildDeleteCustomItemsIssueExport(items: PackingItem[]): IssueExportResult {
+  const json = formatDeleteItemsJson(items);
+  const titleCount = items.length === 1 ? items[0].name : `${items.length} rzeczy`;
+  const title = `[custom-items] Usuń z katalogu: ${titleCount}`;
+
+  const itemListLines = items.map(
+    (item) => `- **${item.name}** (\`${item.id}\`)${item.aiImage ? ` — grafika: \`${item.aiImage}\`` : ''}`,
+  );
+  const headerLines = [
+    'Trwałe usunięcie wybranych własnych rzeczy z `src/data/customItems.json` przez GitHub Actions.',
+    '',
+    'Pozycje do usunięcia:',
+    ...itemListLines,
+    '',
+    'Workflow najpierw pokaże podgląd i poczeka na zatwierdzenie przyciskiem **Approve** w GitHub Actions.',
+    '',
+  ];
+
+  const fullBody = [...headerLines, '```json', json, '```'].join('\n');
+  const fullUrl = `${GITHUB_REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(fullBody)}`;
+
+  if (fullUrl.length <= MAX_ISSUE_URL_LENGTH) {
+    return {
+      url: fullUrl,
+      json,
+      needsClipboardPaste: false,
+      inlineImageCount: 0,
+    };
+  }
+
+  const pasteBody = [
+    'Trwałe usunięcie wybranych własnych rzeczy z `src/data/customItems.json` przez GitHub Actions.',
+    '',
+    '⚠️ Lista jest za duża dla adresu URL. **Wklej tutaj skopiowany JSON** (`Ctrl+V` / `Cmd+V`):',
+    '',
+    '```json',
+    '{"action":"delete","ids":[]}',
+    '```',
+  ].join('\n');
+  const shortUrl = `${GITHUB_REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(pasteBody)}`;
+
+  return {
+    url: shortUrl,
+    json,
+    needsClipboardPaste: true,
+    inlineImageCount: 0,
+  };
+}

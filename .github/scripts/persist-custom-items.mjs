@@ -31,12 +31,14 @@ const EXT_BY_MIME = {
 
 const REPO_ROOT = process.env.REPO_ROOT || process.cwd();
 const CUSTOM_ITEMS_PATH = path.join(REPO_ROOT, 'src', 'data', 'customItems.json');
+const DEFAULT_ITEMS_PATH = path.join(REPO_ROOT, 'src', 'data', 'defaultItems.ts');
 const ITEMS_DIR = path.join(REPO_ROOT, 'public', 'items');
 const PREVIEW_ROOT = process.env.PREVIEW_ROOT || '';
 const PREVIEW_BRANCH = process.env.PREVIEW_BRANCH || 'ai-previews';
 const ISSUE_NUMBER = (process.env.ISSUE_NUMBER || '0').replace(/[^0-9]/g, '') || '0';
 const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || 'C0deH0use/my-bagpack';
 const COMMENT_FILE = process.env.COMMENT_FILE || '';
+const RUN_URL = (process.env.RUN_URL || '').trim();
 
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
 const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image';
@@ -392,24 +394,140 @@ function formatPreviewComment(state, regeneratedIds, warnings = []) {
   }
 
   lines.push('---');
-  lines.push('**Co dalej?** Odpowiedz w komentarzu pod tym Issue:');
-  lines.push('- `/ok` (lub `akceptuję`) — zapisuje rzeczy i grafiki do `main` oraz uruchamia publikację GitHub Pages');
-  lines.push('- *dowolny opis poprawki* (np. `zielone spodnie dresowe, widok z przodu`) — generuje nową grafikę AI z Twoimi uwagami');
-  lines.push('- *wklej własne zdjęcie* — podmienia podgląd na Twoje zdjęcie do akceptacji');
-  lines.push('- `/bez-obrazka` — zapisuje rzeczy w repozytorium bez grafiki AI (z emoji / SVG)');
+  if (RUN_URL) {
+    lines.push(`**Zatwierdzenie:** [Otwórz ten run w GitHub Actions](${RUN_URL}) → **Review deployments** → **Approve and deploy** *(lub **Reject**, aby odrzucić)*.`);
+  } else {
+    lines.push('**Zatwierdzenie:** otwórz ten run w GitHub Actions → **Review deployments** → **Approve and deploy** *(lub **Reject**, aby odrzucić)*.');
+  }
+  lines.push('');
+  lines.push('**Lub odpowiedz w komentarzu pod tym Issue, zanim klikniesz Approve:**');
+  lines.push('- *dowolny opis poprawki* (np. `zielone spodnie dresowe, widok z przodu`) — generuje nową grafikę AI i nowy przycisk Approve');
+  lines.push('- *wklej własne zdjęcie* — podmienia podgląd na Twoje zdjęcie');
+  lines.push('- `/bez-obrazka` — przygotowuje podgląd bez grafiki AI (z emoji / SVG)');
   lines.push('- *zamknij to Issue* — anuluje zmiany bez modyfikowania `main`');
 
   return lines.join('\n');
 }
 
-/* ---------- Zapis do src/data/customItems.json ---------- */
+/* ---------- Zapis / usuwanie w src/data/customItems.json ---------- */
+
+function loadCustomItemsJson() {
+  if (!fs.existsSync(CUSTOM_ITEMS_PATH)) return [];
+  const rawExisting = JSON.parse(fs.readFileSync(CUSTOM_ITEMS_PATH, 'utf8'));
+  return Array.isArray(rawExisting) ? rawExisting : [];
+}
+
+function collectReferencedImages(customList) {
+  const refs = new Set();
+  for (const item of customList) {
+    if (typeof item?.aiImage === 'string' && item.aiImage.startsWith('/items/')) {
+      refs.add(item.aiImage);
+    }
+  }
+  if (fs.existsSync(DEFAULT_ITEMS_PATH)) {
+    const src = fs.readFileSync(DEFAULT_ITEMS_PATH, 'utf8');
+    const regex = /\/items\/[a-zA-Z0-9._-]+/g;
+    let match;
+    while ((match = regex.exec(src)) !== null) {
+      refs.add(match[0]);
+    }
+  }
+  return refs;
+}
+
+function formatDeletePreviewComment(matchedItems, missingIds, sharedImages = new Set()) {
+  const lines = [
+    '### 🗑️ Podgląd trwałego usunięcia do akceptacji',
+    '',
+    'Sprawdź listę poniżej — **nic nie zostało jeszcze usunięte z `main`** ani z GitHub Pages.',
+    '',
+  ];
+
+  if (matchedItems.length > 0) {
+    for (const item of matchedItems) {
+      lines.push(`#### ${item.emoji || '📦'} ${item.name} (\`${item.id}\`)`);
+      lines.push('');
+      if (item.aiImage && item.aiImage.startsWith('/items/')) {
+        lines.push(`![${item.name}](${buildRepoPublicImageUrl(item.aiImage)})`);
+        lines.push('');
+        if (sharedImages.has(item.aiImage)) {
+          lines.push(`> Grafika \`${item.aiImage}\` **zostanie zachowana** (używana także przez inne rzeczy).`);
+        } else {
+          lines.push(`> Plik grafiki \`public${item.aiImage}\` **również zostanie usunięty**.`);
+        }
+        lines.push('');
+      }
+      lines.push(`> Osoba: \`${item.personId}\`, kategorie: ${(item.categoryIds || []).map((c) => `\`${c}\``).join(', ') || 'brak'}`);
+      lines.push('');
+    }
+  } else {
+    lines.push('ℹ️ Żadne ze wskazanych ID nie znajduje się obecnie w `src/data/customItems.json`.');
+    lines.push('');
+  }
+
+  if (missingIds.length > 0) {
+    lines.push(`⚠️ **Nie znaleziono w repozytorium (już usunięte):** ${missingIds.map((id) => `\`${id}\``).join(', ')}`);
+    lines.push('');
+  }
+
+  lines.push('---');
+  if (RUN_URL) {
+    lines.push(`**Zatwierdzenie:** [Otwórz ten run w GitHub Actions](${RUN_URL}) → **Review deployments** → **Approve and deploy** *(lub **Reject**, aby odrzucić)*.`);
+  } else {
+    lines.push('**Zatwierdzenie:** otwórz ten run w GitHub Actions → **Review deployments** → **Approve and deploy** *(lub **Reject**, aby odrzucić)*.');
+  }
+  lines.push('- *zamknij to Issue* — anuluje usuwanie bez zmian w `main`');
+
+  return lines.join('\n');
+}
+
+function deleteItemsFromRepo(ids) {
+  const idSet = new Set(ids);
+  const existing = loadCustomItemsJson();
+  const deletedItems = [];
+  const remaining = [];
+
+  for (const item of existing) {
+    if (idSet.has(item?.id)) {
+      deletedItems.push(item);
+    } else {
+      remaining.push(item);
+    }
+  }
+
+  const deletedIdSet = new Set(deletedItems.map((i) => i.id));
+  const missingIds = ids.filter((id) => !deletedIdSet.has(id));
+
+  if (deletedItems.length > 0) {
+    fs.mkdirSync(path.dirname(CUSTOM_ITEMS_PATH), { recursive: true });
+    fs.writeFileSync(CUSTOM_ITEMS_PATH, JSON.stringify(remaining, null, 2) + '\n', 'utf8');
+  }
+
+  const stillReferenced = collectReferencedImages(remaining);
+  const imagesDeleted = [];
+  const imagesKept = [];
+
+  for (const item of deletedItems) {
+    if (typeof item?.aiImage !== 'string' || !item.aiImage.startsWith('/items/')) continue;
+    if (stillReferenced.has(item.aiImage)) {
+      imagesKept.push(item.aiImage);
+      continue;
+    }
+    const relName = item.aiImage.slice('/items/'.length);
+    if (!relName || relName.includes('/') || relName.includes('..')) continue;
+    const targetPath = path.join(ITEMS_DIR, relName);
+    if (!path.resolve(targetPath).startsWith(path.resolve(ITEMS_DIR) + path.sep)) continue;
+    if (fs.existsSync(targetPath)) {
+      fs.unlinkSync(targetPath);
+      imagesDeleted.push(item.aiImage);
+    }
+  }
+
+  return { deletedItems, missingIds, imagesDeleted, imagesKept };
+}
 
 function mergeIntoCustomItemsJson(items) {
-  let existing = [];
-  if (fs.existsSync(CUSTOM_ITEMS_PATH)) {
-    const rawExisting = JSON.parse(fs.readFileSync(CUSTOM_ITEMS_PATH, 'utf8'));
-    if (Array.isArray(rawExisting)) existing = rawExisting;
-  }
+  const existing = loadCustomItemsJson();
 
   const byId = new Map(existing.map((i) => [i.id, i]));
   let added = 0;
@@ -505,13 +623,58 @@ async function handleIssueOpened() {
 
   const jsonText = extractJsonBlock(body);
   const parsed = JSON.parse(jsonText);
-  const rawList = Array.isArray(parsed) ? parsed : [parsed];
-  const incoming = rawList.map((entry, idx) => sanitizeItem(entry, idx)).filter(Boolean);
-  if (incoming.length === 0) throw new Error('Brak poprawnych przedmiotów do zapisania.');
 
   if (!PREVIEW_ROOT) {
     throw new Error('Brak zmiennej PREVIEW_ROOT — nie mogę przygotować podglądu do akceptacji.');
   }
+
+  // Tryb trwałego usuwania: { "action": "delete", "ids": ["custom-..."] }
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.action === 'delete') {
+    const rawIds = Array.isArray(parsed.ids) ? parsed.ids : [];
+    const deleteIds = [
+      ...new Set(
+        rawIds
+          .filter((id) => typeof id === 'string')
+          .map((id) => id.trim().replace(/[^a-zA-Z0-9_-]/g, ''))
+          .filter(Boolean),
+      ),
+    ];
+    if (deleteIds.length === 0) {
+      throw new Error('Żądanie usunięcia nie zawiera żadnych poprawnych ID (`ids`).');
+    }
+
+    const existing = loadCustomItemsJson();
+    const byId = new Map(existing.map((i) => [i.id, i]));
+    const matchedItems = deleteIds.map((id) => byId.get(id)).filter(Boolean);
+    const missingIds = deleteIds.filter((id) => !byId.has(id));
+    const remaining = existing.filter((i) => !deleteIds.includes(i.id));
+    const sharedImages = collectReferencedImages(remaining);
+
+    const state = {
+      version: 1,
+      mode: 'delete',
+      issueNumber: Number(ISSUE_NUMBER),
+      deleteIds,
+      items: matchedItems,
+      missingIds,
+    };
+
+    savePreviewState(state);
+    const deleteComment = formatDeletePreviewComment(matchedItems, missingIds, sharedImages);
+    writeComment(deleteComment);
+    appendStepSummary(deleteComment);
+    writeOutput('outcome', 'preview');
+    writeOutput('needs_approval', matchedItems.length > 0 ? 'true' : 'false');
+    writeOutput('changed', 'false');
+    writeOutput('cleanup_preview', 'false');
+    writeOutput('summary', `Podgląd usunięcia ${matchedItems.length} rzeczy oczekuje na Approve`);
+    console.log(`Podgląd usunięcia ${matchedItems.length} rzeczy oczekuje na Approve.`);
+    return;
+  }
+
+  const rawList = Array.isArray(parsed) ? parsed : [parsed];
+  const incoming = rawList.map((entry, idx) => sanitizeItem(entry, idx)).filter(Boolean);
+  if (incoming.length === 0) throw new Error('Brak poprawnych przedmiotów do zapisania.');
 
   // Zawsze zapisujemy propozycję najpierw na branchu ai-previews — NIGDY nie dotykamy main bez akceptacji (/ok)
   const previewDir = getIssuePreviewDir();
@@ -612,19 +775,81 @@ async function handleIssueOpened() {
   }
 
   savePreviewState(state);
-  writeComment(formatPreviewComment(state, generatedIds, warnings));
+  const previewComment = formatPreviewComment(state, generatedIds, warnings);
+  writeComment(previewComment);
   appendStepSummary([
-    '### Podgląd zmian oczekuje na akceptację',
-    `- **Liczba pozycji:** ${incoming.length}`,
-    `- **Przygotowanych grafik w podglądzie:** ${generatedIds.length}`,
-    itemsNeedingAi.length > 0 ? `- **Model obrazków:** \`${GEMINI_IMAGE_MODEL}\`` : '',
-    warnings.length > 0 ? `- **Ostrzeżenia:** ${warnings.join(' | ')}` : '',
+    previewComment,
+    itemsNeedingAi.length > 0 ? `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\`` : '',
   ].filter(Boolean).join('\n'));
   writeOutput('outcome', 'preview');
+  writeOutput('needs_approval', 'true');
   writeOutput('changed', 'false');
   writeOutput('cleanup_preview', 'false');
-  writeOutput('summary', `Podgląd dla ${incoming.length} rzeczy oczekuje na akceptację`);
-  console.log(`Podgląd dla ${incoming.length} rzeczy oczekuje na akceptację (/ok).`);
+  writeOutput('summary', `Podgląd dla ${incoming.length} rzeczy oczekuje na Approve`);
+  console.log(`Podgląd dla ${incoming.length} rzeczy oczekuje na Approve.`);
+}
+
+/* ---------- Tryb: apply (po kliknięciu Approve w GitHub Environment) ---------- */
+
+async function handleApplyApproved() {
+  const state = loadPreviewState();
+  if (!state || !Array.isArray(state.items)) {
+    throw new Error('Brak zapisanego podglądu na branchu ai-previews dla tego Issue.');
+  }
+
+  if (state.mode === 'delete') {
+    const { deletedItems, missingIds, imagesDeleted, imagesKept } = deleteItemsFromRepo(state.deleteIds || []);
+    const changed = deletedItems.length > 0 || imagesDeleted.length > 0;
+    const summary = `Usunięto: ${deletedItems.length}, usunięto grafik: ${imagesDeleted.length}`;
+    const commentLines = [];
+    if (changed) {
+      commentLines.push(`✅ Zatwierdzono i trwale usunięto z repozytorium (\`src/data/customItems.json\`). ${summary}. Uruchomiono ponowne budowanie GitHub Pages.`);
+      if (deletedItems.length > 0) {
+        commentLines.push('', ...deletedItems.map((i) => `- **${i.name}** (\`${i.id}\`)`));
+      }
+      if (imagesDeleted.length > 0) {
+        commentLines.push('', `🗑️ Usunięte pliki grafik: ${imagesDeleted.map((p) => `\`public${p}\``).join(', ')}`);
+      }
+      if (imagesKept.length > 0) {
+        commentLines.push('', `ℹ️ Zachowane współdzielone grafiki: ${imagesKept.map((p) => `\`public${p}\``).join(', ')}`);
+      }
+    } else {
+      commentLines.push('ℹ️ Brak zmian — wskazane rzeczy nie znajdowały się już w `src/data/customItems.json`.');
+    }
+    if (missingIds.length > 0) {
+      commentLines.push('', `Nie znaleziono ID: ${missingIds.map((id) => `\`${id}\``).join(', ')}`);
+    }
+    writeComment(commentLines.join('\n'));
+    appendStepSummary([
+      '### Wynik trwałego usunięcia',
+      `- **Status:** ${changed ? '✅ usunięto z `main`' : 'ℹ️ brak zmian'}`,
+      `- **Podsumowanie:** ${summary}`,
+    ].join('\n'));
+    writeOutput('outcome', 'committed');
+    writeOutput('changed', changed ? 'true' : 'false');
+    writeOutput('cleanup_preview', 'true');
+    writeOutput('summary', summary);
+    console.log(summary);
+    return;
+  }
+
+  const previewDir = getIssuePreviewDir();
+  let imagesSaved = 0;
+  const items = state.items.map((i) => ({ ...i }));
+
+  for (const item of items) {
+    const pending = state.pending?.[item.id];
+    if (pending?.file) {
+      const srcPath = path.join(previewDir, pending.file);
+      if (fs.existsSync(srcPath)) {
+        const buffer = fs.readFileSync(srcPath);
+        item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, pending.ext || 'png');
+        imagesSaved++;
+      }
+    }
+  }
+
+  finalizeCommit(items, imagesSaved, '', true);
 }
 
 /* ---------- Tryb: comment ---------- */
@@ -635,8 +860,9 @@ async function handleIssueComment() {
 
   if (!state || !Array.isArray(state.items)) {
     console.log('Brak aktywnego stanu podglądu dla tego Issue — pomijam.');
-    appendStepSummary('### Komentarz pominięty\n\nBrak aktywnego podglądu AI dla tego Issue.');
+    appendStepSummary('### Komentarz pominięty\n\nBrak aktywnego podglądu dla tego Issue.');
     writeOutput('outcome', 'noop');
+    writeOutput('needs_approval', 'false');
     writeOutput('changed', 'false');
     writeOutput('cleanup_preview', 'false');
     return;
@@ -646,47 +872,52 @@ async function handleIssueComment() {
   const commentImages = extractMarkdownImages(commentBody);
   const previewDir = getIssuePreviewDir();
 
-  // 1. Akceptacja (/ok, akceptuję, ...)
-  if (intent.kind === 'approve') {
-    let imagesSaved = 0;
-    const usedImgIndices = new Set();
-    const items = state.items.map((i) => ({ ...i }));
-
-    for (const item of items) {
-      const pending = state.pending?.[item.id];
-      const matchedUpload = matchAttachedImage(item, commentImages, Math.max(1, items.length), usedImgIndices);
-      if (matchedUpload) {
-        const { buffer, ext } = await fetchGitHubImageBuffer(matchedUpload.url, item.name);
-        item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, ext);
-        imagesSaved++;
-        continue;
-      }
-      if (pending?.file) {
-        const srcPath = path.join(previewDir, pending.file);
-        if (fs.existsSync(srcPath)) {
-          const buffer = fs.readFileSync(srcPath);
-          item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, pending.ext || 'png');
-          imagesSaved++;
-        }
-      }
-    }
-
-    finalizeCommit(items, imagesSaved, '', true);
+  // Tryb podglądu trwałego usuwania z repozytorium
+  if (state.mode === 'delete') {
+    const approveHint = RUN_URL
+      ? `[Otwórz uruchomienie w GitHub Actions](${RUN_URL}) → **Review deployments** → **Approve and deploy**`
+      : 'Otwórz uruchomienie w GitHub Actions → **Review deployments** → **Approve and deploy**';
+    writeComment(`ℹ️ Usuwanie oczekuje na zatwierdzenie przyciskiem **Approve**: ${approveHint} *(lub zamknij Issue, aby anulować)*.`);
+    writeOutput('outcome', 'comment_only');
+    writeOutput('needs_approval', 'false');
+    writeOutput('changed', 'false');
+    writeOutput('cleanup_preview', 'false');
     return;
   }
 
-  // 2. Zapis bez obrazka (/bez-obrazka, /skip)
+  // 1. Komentarz "/ok" — informujemy o natywnym przycisku Approve (nie pomijamy bramki Environment)
+  if (intent.kind === 'approve') {
+    const approveHint = RUN_URL
+      ? `[Otwórz uruchomienie w GitHub Actions](${RUN_URL}) → **Review deployments** → **Approve and deploy**`
+      : 'Otwórz uruchomienie w GitHub Actions → **Review deployments** → **Approve and deploy**';
+    writeComment(`ℹ️ Zatwierdzanie odbywa się teraz przyciskiem **Approve** w GitHub Actions: ${approveHint}.\n\n*(Jeśli chcesz poprawić grafikę, napisz uwagi w komentarzu lub wklej własne zdjęcie.)*`);
+    writeOutput('outcome', 'comment_only');
+    writeOutput('needs_approval', 'false');
+    writeOutput('changed', 'false');
+    writeOutput('cleanup_preview', 'false');
+    return;
+  }
+
+  // 2. Zapis bez obrazka (/bez-obrazka, /skip) — przygotowuje nowy podgląd do Approve
   if (intent.kind === 'skip') {
-    const items = state.items.map((item) => {
+    state.items = state.items.map((item) => {
       const clean = { ...item };
       delete clean.aiImage;
       return clean;
     });
-    finalizeCommit(items, 0, 'ℹ️ Zapisano rzeczy zgodnie z prośbą bez grafik AI.', true);
+    state.pending = {};
+    savePreviewState(state);
+    const previewComment = formatPreviewComment(state, [], ['Usunięto grafiki z podglądu zgodnie z `/bez-obrazka` — kliknij **Approve and deploy**, aby zapisać same rzeczy.']);
+    writeComment(previewComment);
+    appendStepSummary(previewComment);
+    writeOutput('outcome', 'preview');
+    writeOutput('needs_approval', 'true');
+    writeOutput('changed', 'false');
+    writeOutput('cleanup_preview', 'false');
     return;
   }
 
-  // 3. Użytkownik wkleił własne zdjęcie w komentarzu (podgląd przed /ok)
+  // 3. Użytkownik wkleił własne zdjęcie w komentarzu (podgląd przed Approve)
   if (commentImages.length > 0 && !intent.feedback) {
     const targetIds = state.items.map((i) => i.id);
     const usedImgIndices = new Set();
@@ -719,11 +950,16 @@ async function handleIssueComment() {
 
     if (updatedIds.length === 0) {
       writeComment(`⚠️ Nie udało się dopasować załączonego zdjęcia.\n\n${warnings.map((w) => `- ${w}`).join('\n')}`);
+      writeOutput('outcome', 'comment_only');
+      writeOutput('needs_approval', 'false');
     } else {
       savePreviewState(state);
-      writeComment(formatPreviewComment(state, updatedIds, warnings));
+      const previewComment = formatPreviewComment(state, updatedIds, warnings);
+      writeComment(previewComment);
+      appendStepSummary(previewComment);
+      writeOutput('outcome', 'preview');
+      writeOutput('needs_approval', 'true');
     }
-    writeOutput('outcome', 'preview');
     writeOutput('changed', 'false');
     writeOutput('cleanup_preview', 'false');
     return;
@@ -731,8 +967,9 @@ async function handleIssueComment() {
 
   // 4. Ponowne generowanie z komentarzem / uwagami użytkownika
   if (!(process.env.GEMINI_API_KEY || '').trim()) {
-    writeComment('⚠️ Nie można wygenerować nowej wersji — brak sekretu `GEMINI_API_KEY` w ustawieniach repozytorium. Możesz odpisać `/ok`, aby zaakceptować obecny podgląd, lub `/bez-obrazka`.');
+    writeComment('⚠️ Nie można wygenerować nowej wersji — brak sekretu `GEMINI_API_KEY` w ustawieniach repozytorium. Możesz kliknąć **Approve and deploy** przy ostatnim runie lub odpisać `/bez-obrazka`.');
     writeOutput('outcome', 'comment_only');
+    writeOutput('needs_approval', 'false');
     writeOutput('changed', 'false');
     writeOutput('cleanup_preview', 'false');
     return;
@@ -768,20 +1005,21 @@ async function handleIssueComment() {
   }
 
   if (updatedIds.length === 0) {
-    const comment = `⚠️ Nie udało się wygenerować nowej wersji:\n\n${warnings.map((w) => `- ${w}`).join('\n')}\n\nObecny podgląd pozostaje aktywny — możesz spróbować ponownie, odpisać \`/ok\` lub \`/bez-obrazka\`.`;
+    const comment = `⚠️ Nie udało się wygenerować nowej wersji:\n\n${warnings.map((w) => `- ${w}`).join('\n')}\n\nPoprzedni podgląd pozostaje aktywny — możesz spróbować ponownie, odpisać \`/bez-obrazka\` albo zatwierdzić poprzedni run.`;
     writeComment(comment);
     appendStepSummary(`### Ponowne generowanie nieudane\n\n${warnings.map((w) => `- ${w}`).join('\n')}`);
     writeOutput('outcome', 'comment_only');
+    writeOutput('needs_approval', 'false');
   } else {
     savePreviewState(state);
-    writeComment(formatPreviewComment(state, updatedIds, warnings));
+    const previewComment = formatPreviewComment(state, updatedIds, warnings);
+    writeComment(previewComment);
     appendStepSummary([
-      '### Zaktualizowano podgląd AI',
-      `- **Zaktualizowano grafik:** ${updatedIds.length}`,
-      `- **Model obrazków:** \`${GEMINI_IMAGE_MODEL}\``,
-      warnings.length > 0 ? `- **Ostrzeżenia:** ${warnings.join(' | ')}` : '',
-    ].filter(Boolean).join('\n'));
+      previewComment,
+      `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\``,
+    ].join('\n'));
     writeOutput('outcome', 'preview');
+    writeOutput('needs_approval', 'true');
   }
   writeOutput('changed', 'false');
   writeOutput('cleanup_preview', 'false');
@@ -790,7 +1028,9 @@ async function handleIssueComment() {
 async function main() {
   assertAuthorized();
   const mode = (process.env.ACTION_MODE || 'opened').trim();
-  if (mode === 'comment') {
+  if (mode === 'apply') {
+    await handleApplyApproved();
+  } else if (mode === 'comment') {
     await handleIssueComment();
   } else {
     await handleIssueOpened();

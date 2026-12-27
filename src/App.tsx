@@ -686,6 +686,7 @@ export default function App() {
           customItems={list.customItems}
           trips={list.trips}
           onClose={() => setSettingsOpen(false)}
+          onEditItem={openEditModal}
           onDeleteItem={list.deleteItem}
           onConnect={list.connectCloud}
           onDisconnect={list.disconnectCloud}

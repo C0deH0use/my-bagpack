@@ -1,4 +1,4 @@
-name: Zapisz własne rzeczy z Issue (z podglądem AI do akceptacji)
+name: Zapisz własne rzeczy z Issue (z podglądem AI i Approve)
 
 on:
   issues:
@@ -11,12 +11,8 @@ permissions:
   issues: write
   actions: write
 
-concurrency:
-  group: persist-custom-items-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
-  persist-items:
+  prepare-preview:
     # Bezpieczeństwo: job startuje wyłącznie dla otwartych Issue (nie PR) z prefiksem [custom-items]
     # oraz komentarzy od użytkowników (nigdy od bota). Uprawnienia autora weryfikuje pierwszy krok
     # (obsługuje również prywatnych członków organizacji oraz zmienną ALLOWED_ITEM_SUBMITTERS).
@@ -32,7 +28,15 @@ jobs:
           github.event.comment.user.login != 'github-actions[bot]'
         )
       )
+    concurrency:
+      group: persist-custom-items-prepare-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
+    outputs:
+      authorized: ${{ steps.auth.outputs.authorized }}
+      needs_approval: ${{ steps.merge.outputs.needs_approval }}
+      outcome: ${{ steps.merge.outputs.outcome }}
+      summary: ${{ steps.merge.outputs.summary }}
     steps:
       - name: Zweryfikuj uprawnienia autora
         id: auth
@@ -153,7 +157,7 @@ jobs:
             git -C "$PREVIEW_DIR" rm -rf . >/dev/null 2>&1 || true
           fi
 
-      - name: Przetwórz Issue lub komentarz (podgląd Gemini / akceptacja / zapis)
+      - name: Przygotuj podgląd (dodanie / usunięcie / regeneracja AI)
         id: merge
         env:
           ACTION_MODE: ${{ github.event_name == 'issue_comment' && 'comment' || 'opened' }}
@@ -169,6 +173,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/persist-custom-items.mjs
 
       - name: Zapisz tymczasowy podgląd na branchu ai-previews
@@ -179,42 +184,11 @@ jobs:
           git -C "$PREVIEW_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C "$PREVIEW_DIR" add -A
           git -C "$PREVIEW_DIR" diff --cached --quiet && exit 0
-          git -C "$PREVIEW_DIR" commit -m "chore(preview): podgląd AI dla Issue #${{ github.event.issue.number }}"
+          git -C "$PREVIEW_DIR" commit -m "chore(preview): podgląd dla Issue #${{ github.event.issue.number }}"
           git -C "$PREVIEW_DIR" push origin ai-previews
 
-      - name: Zatwierdź zmiany w main
-        if: steps.merge.outputs.outcome == 'committed' && steps.merge.outputs.changed == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/data/customItems.json
-          if [ -d public/items ]; then
-            git add public/items
-          fi
-          git diff --cached --quiet && exit 0
-          git commit -m "feat(items): zapisz własne rzeczy z Issue #${{ github.event.issue.number }}"
-          git push origin main
-
-      - name: Uruchom publikację na GitHub Pages
-        if: steps.merge.outputs.outcome == 'committed' && steps.merge.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run deploy.yml --ref main
-
-      - name: Posprzątaj tymczasowy podgląd z branchu ai-previews
-        if: steps.merge.outputs.cleanup_preview == 'true'
-        run: |
-          PREVIEW_DIR="/tmp/ai-previews-worktree"
-          rm -rf "$PREVIEW_DIR/issue-${{ github.event.issue.number }}"
-          git -C "$PREVIEW_DIR" config user.name "github-actions[bot]"
-          git -C "$PREVIEW_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C "$PREVIEW_DIR" add -A
-          git -C "$PREVIEW_DIR" diff --cached --quiet && exit 0
-          git -C "$PREVIEW_DIR" commit -m "chore(preview): posprzątaj podgląd dla Issue #${{ github.event.issue.number }}"
-          git -C "$PREVIEW_DIR" push origin ai-previews
-
-      - name: Dodaj komentarz do Issue
-        if: steps.merge.outputs.outcome == 'preview' || steps.merge.outputs.outcome == 'comment_only' || steps.merge.outputs.outcome == 'committed'
+      - name: Dodaj komentarz z podglądem do Issue
+        if: steps.merge.outputs.outcome == 'preview' || steps.merge.outputs.outcome == 'comment_only'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -242,9 +216,112 @@ jobs:
             cat /tmp/issue-error.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Zamknij Issue po zapisaniu w main
-        if: steps.merge.outputs.outcome == 'committed'
+  apply-changes:
+    # Ten job czeka na natywne kliknięcie "Review deployments -> Approve and deploy"
+    # w środowisku GitHub Environment `custom-items-approval` (Settings -> Environments).
+    needs: prepare-preview
+    if: needs.prepare-preview.outputs.needs_approval == 'true'
+    environment:
+      name: custom-items-approval
+      url: ${{ github.event.issue.html_url }}
+    concurrency:
+      group: persist-custom-items-apply-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Pobierz zatwierdzony podgląd (ai-previews)
+        run: |
+          PREVIEW_DIR="/tmp/ai-previews-worktree"
+          rm -rf "$PREVIEW_DIR"
+          git fetch origin ai-previews:refs/remotes/origin/ai-previews
+          git worktree add -B ai-previews "$PREVIEW_DIR" origin/ai-previews
+
+      - name: Zastosuj zatwierdzone zmiany w main
+        id: apply
+        env:
+          ACTION_MODE: apply
+          REPO_ROOT: ${{ github.workspace }}
+          PREVIEW_ROOT: /tmp/ai-previews-worktree
+          PREVIEW_BRANCH: ai-previews
+          COMMENT_FILE: /tmp/issue-comment.md
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event_name == 'issue_comment' && github.event.comment.user.login || github.event.issue.user.login }}
+          ALLOWED_ITEM_SUBMITTERS: ${{ vars.ALLOWED_ITEM_SUBMITTERS }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/persist-custom-items.mjs
+
+      - name: Zatwierdź zmiany w main
+        if: steps.apply.outputs.outcome == 'committed' && steps.apply.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A src/data/customItems.json
+          if [ -d public/items ]; then
+            git add -A public/items
+          fi
+          git diff --cached --quiet && exit 0
+          git commit -m "feat(items): zaktualizuj własne rzeczy z Issue #${{ github.event.issue.number }}"
+          git push origin main
+
+      - name: Uruchom publikację na GitHub Pages
+        if: steps.apply.outputs.outcome == 'committed' && steps.apply.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --ref main
+
+      - name: Posprzątaj tymczasowy podgląd z branchu ai-previews
+        if: steps.apply.outputs.cleanup_preview == 'true'
+        run: |
+          PREVIEW_DIR="/tmp/ai-previews-worktree"
+          rm -rf "$PREVIEW_DIR/issue-${{ github.event.issue.number }}"
+          git -C "$PREVIEW_DIR" config user.name "github-actions[bot]"
+          git -C "$PREVIEW_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$PREVIEW_DIR" add -A
+          git -C "$PREVIEW_DIR" diff --cached --quiet && exit 0
+          git -C "$PREVIEW_DIR" commit -m "chore(preview): posprzątaj podgląd dla Issue #${{ github.event.issue.number }}"
+          git -C "$PREVIEW_DIR" push origin ai-previews
+
+      - name: Dodaj komentarz końcowy do Issue
+        if: steps.apply.outputs.outcome == 'committed'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ -f /tmp/issue-comment.md ]; then
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-comment.md
+          fi
+
+      - name: Zamknij Issue po zatwierdzeniu
+        if: steps.apply.outputs.outcome == 'committed'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: gh issue close "$ISSUE_NUMBER" --reason completed
+
+      - name: Zgłoś błąd w komentarzu Issue i Summary
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f /tmp/issue-comment.md ]; then
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-comment.md
+          else
+            {
+              echo "❌ Nie udało się zastosować zatwierdzonych zmian z Issue #${ISSUE_NUMBER}."
+              echo ""
+              echo "[Zobacz logi uruchomienia]($RUN_URL)"
+            } > /tmp/issue-error.md
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/issue-error.md
+            cat /tmp/issue-error.md >> "$GITHUB_STEP_SUMMARY"
+          fi

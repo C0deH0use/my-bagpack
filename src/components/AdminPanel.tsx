@@ -7,8 +7,10 @@ import { SVG_DRAWINGS } from '../data/svgDrawings';
 import { getGistId, getToken } from '../lib/gist';
 import {
   buildCustomItemsIssueExport,
+  buildDeleteCustomItemsIssueExport,
   formatCustomItemsJson,
   GITHUB_REPO_URL,
+  toRepoCustomItem,
 } from '../lib/githubRepo';
 import { getItemImageUrl } from '../lib/imageUrl';
 import { loadStoredCustomItems, storeCustomItems } from '../lib/storage';
@@ -27,6 +29,7 @@ interface AdminPanelProps {
   customItems: PackingItem[];
   trips: TripPreset[];
   onClose: () => void;
+  onEditItem: (item: PackingItem) => void;
   onDeleteItem: (id: string) => void;
   onConnect: (token: string, joinGistId: string) => Promise<ConnectResult>;
   onDisconnect: () => void;
@@ -40,17 +43,39 @@ interface Message {
   isError: boolean;
 }
 
-type AdminTab = 'repo' | 'cloud' | 'custom';
-type CustomFilter = 'all' | 'local' | 'repo';
+type AdminTab = 'custom' | 'cloud' | 'backup';
+type CustomFilter = 'all' | 'pending' | 'repo';
 
 interface CustomEntry {
   item: PackingItem;
   inLocalStorage: boolean;
   inState: boolean;
   inRepo: boolean;
+  /** true = pozycja istnieje w repozytorium, ale lokalna wersja różni się treścią */
+  modifiedLocally: boolean;
 }
 
 const CATEGORY_BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));
+const REPO_BY_ID = new Map(REPO_CUSTOM_ITEMS.map((i) => [i.id, i]));
+
+function serializeForCompare(item: PackingItem): string {
+  const clean = toRepoCustomItem(item);
+  const sortedCategories = [...clean.categoryIds].sort();
+  const sortedQuantities: Record<string, number> = {};
+  for (const key of Object.keys(clean.quantities).sort()) {
+    sortedQuantities[key] = clean.quantities[key];
+  }
+  return JSON.stringify({
+    id: clean.id,
+    personId: clean.personId,
+    name: clean.name,
+    svgKey: clean.svgKey,
+    emoji: clean.emoji,
+    aiImage: clean.aiImage ?? '',
+    categoryIds: sortedCategories,
+    quantities: sortedQuantities,
+  });
+}
 
 export function AdminPanel({
   cloudConnected,
@@ -58,6 +83,7 @@ export function AdminPanel({
   customItems,
   trips,
   onClose,
+  onEditItem,
   onDeleteItem,
   onConnect,
   onDisconnect,
@@ -65,9 +91,10 @@ export function AdminPanel({
   onResetToDefaults,
   onDeleteCloud,
 }: AdminPanelProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('repo');
+  const [activeTab, setActiveTab] = useState<AdminTab>('custom');
   const [customFilter, setCustomFilter] = useState<CustomFilter>('all');
   const [customSearch, setCustomSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [customMessage, setCustomMessage] = useState<Message | null>(null);
   const [localSnapshot, setLocalSnapshot] = useState<PackingItem[]>(() => loadStoredCustomItems());
 
@@ -78,8 +105,6 @@ export function AdminPanel({
   const [busy, setBusy] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const [exportAllCustom, setExportAllCustom] = useState(false);
-  const [repoMessage, setRepoMessage] = useState<Message | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Obrazki AI: konfiguracja Google (Client ID + Project ID — publiczne, nie sekrety)
@@ -95,9 +120,7 @@ export function AdminPanel({
     setGistIdState(getGistId());
     setJoinId('');
     setMessage(null);
-    setRepoMessage(null);
     setCustomMessage(null);
-    setExportAllCustom(false);
     setBusy(false);
     setLocalSnapshot(loadStoredCustomItems());
     const aiConfig = readAiConfig();
@@ -109,12 +132,11 @@ export function AdminPanel({
     setAiBusy(false);
   }, []);
 
-  // Odświeżaj snapshot z localStorage przy każdej zmianie customItems/items
   useEffect(() => {
     setLocalSnapshot(loadStoredCustomItems());
   }, [customItems, items]);
 
-  // Łączna lista wszystkich własnych rzeczy: state + localStorage + repozytorium
+  // Jedna spójna lista wszystkich własnych rzeczy: stan aplikacji + localStorage + repozytorium
   const allCustomEntries = useMemo<CustomEntry[]>(() => {
     const localIds = new Set(localSnapshot.map((i) => i.id));
     const stateIds = new Set([
@@ -126,28 +148,41 @@ export function AdminPanel({
     for (const item of REPO_CUSTOM_ITEMS) byId.set(item.id, item);
     for (const item of localSnapshot) byId.set(item.id, item);
     for (const item of items) {
-      if (item.isCustom) byId.set(item.id, item);
+      if (item.isCustom || REPO_CUSTOM_ITEM_IDS.has(item.id)) byId.set(item.id, item);
     }
     for (const item of customItems) byId.set(item.id, item);
 
     return [...byId.values()]
       .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
-      .map((item) => ({
-        item,
-        inLocalStorage: localIds.has(item.id),
-        inState: stateIds.has(item.id),
-        inRepo: REPO_CUSTOM_ITEM_IDS.has(item.id),
-      }));
+      .map((item) => {
+        const repoItem = REPO_BY_ID.get(item.id);
+        const inRepo = Boolean(repoItem);
+        const modifiedLocally =
+          repoItem !== undefined && serializeForCompare(item) !== serializeForCompare(repoItem);
+        return {
+          item,
+          inLocalStorage: localIds.has(item.id),
+          inState: stateIds.has(item.id),
+          inRepo,
+          modifiedLocally,
+        };
+      });
   }, [localSnapshot, customItems, items]);
 
-  const localOnlyEntries = useMemo(
-    () => allCustomEntries.filter((e) => !e.inRepo),
+  const pendingEntries = useMemo(
+    () => allCustomEntries.filter((e) => !e.inRepo || e.modifiedLocally),
     [allCustomEntries],
   );
   const repoEntries = useMemo(
     () => allCustomEntries.filter((e) => e.inRepo),
     [allCustomEntries],
   );
+
+  // Usuń z zaznaczenia ID, które już nie istnieją
+  useEffect(() => {
+    const existing = new Set(allCustomEntries.map((e) => e.item.id));
+    setSelectedIds((prev) => prev.filter((id) => existing.has(id)));
+  }, [allCustomEntries]);
 
   const filteredCustomEntries = useMemo(() => {
     const normalize = (value: string) =>
@@ -158,7 +193,7 @@ export function AdminPanel({
         .replace(/ł/g, 'l');
     const q = normalize(customSearch.trim());
     return allCustomEntries.filter((entry) => {
-      if (customFilter === 'local' && entry.inRepo) return false;
+      if (customFilter === 'pending' && entry.inRepo && !entry.modifiedLocally) return false;
       if (customFilter === 'repo' && !entry.inRepo) return false;
       if (!q) return true;
       return (
@@ -169,15 +204,28 @@ export function AdminPanel({
     });
   }, [allCustomEntries, customFilter, customSearch]);
 
-  const pendingRepoItems = customItems.filter((item) => !REPO_CUSTOM_ITEM_IDS.has(item.id));
-  const repoExportItems = exportAllCustom ? customItems : pendingRepoItems;
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedEntries = useMemo(
+    () => allCustomEntries.filter((e) => selectedSet.has(e.item.id)),
+    [allCustomEntries, selectedSet],
+  );
+  const selectedItems = useMemo(() => selectedEntries.map((e) => e.item), [selectedEntries]);
+  const selectedRepoItems = useMemo(
+    () => selectedEntries.filter((e) => e.inRepo).map((e) => e.item),
+    [selectedEntries],
+  );
 
-  const handleDeleteCustomEntry = (entry: CustomEntry) => {
-    const extraNote = entry.inRepo
-      ? '\n\nTa rzecz jest zapisana także w repozytorium (src/data/customItems.json) — usunięcie tutaj skasuje ją z tej przeglądarki i chmury, ale może wrócić po resecie, dopóki nie zostanie usunięta z repo.'
-      : '';
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const selectVisible = () => {
+    setSelectedIds(filteredCustomEntries.map((e) => e.item.id));
+  };
+
+  const handleDeleteLocalEntry = (entry: CustomEntry) => {
     const confirmed = window.confirm(
-      `Usunąć własną rzecz „${entry.item.name}” (${entry.item.id}) z pamięci lokalnej${cloudConnected ? ' i chmury' : ''}?${extraNote}`,
+      `Usunąć własną rzecz „${entry.item.name}” (${entry.item.id}) z pamięci lokalnej${cloudConnected ? ' i chmury' : ''}?`,
     );
     if (!confirmed) return;
 
@@ -191,10 +239,106 @@ export function AdminPanel({
     });
   };
 
+  const handleOpenAddIssue = async (targetItems: PackingItem[]) => {
+    if (targetItems.length === 0) {
+      setCustomMessage({
+        text: 'Zaznacz przynajmniej jedną rzecz, aby wysłać ją do repozytorium przez GitHub Issue.',
+        isError: true,
+      });
+      return;
+    }
+
+    const result = buildCustomItemsIssueExport(targetItems);
+
+    if (result.needsClipboardPaste) {
+      try {
+        await navigator.clipboard.writeText(result.json);
+        setCustomMessage({
+          text:
+            result.inlineImageCount > 0
+              ? 'Skopiowano JSON ze zdjęciami do schowka! W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V), kliknij Create i zatwierdź przyciskiem Approve w GitHub Actions.'
+              : 'Skopiowano JSON do schowka (lista była za duża na URL). W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V) i kliknij Create.',
+          isError: false,
+        });
+      } catch {
+        setCustomMessage({
+          text: 'Nie udało się automatycznie skopiować — kliknij „Kopiuj JSON” i wklej go do otwartego Issue.',
+          isError: true,
+        });
+      }
+    } else {
+      setCustomMessage({
+        text: `Otwarto GitHub Issue dla ${targetItems.length} rzeczy — kliknij Create. Workflow pokaże podgląd i poczeka na przycisk Approve w GitHub Actions.`,
+        isError: false,
+      });
+    }
+
+    window.open(result.url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleOpenDeleteIssue = async (targetItems: PackingItem[]) => {
+    if (targetItems.length === 0) {
+      setCustomMessage({
+        text: 'Zaznacz przynajmniej jedną rzecz zapisaną w repozytorium do trwałego usunięcia.',
+        isError: true,
+      });
+      return;
+    }
+
+    const result = buildDeleteCustomItemsIssueExport(targetItems);
+
+    if (result.needsClipboardPaste) {
+      try {
+        await navigator.clipboard.writeText(result.json);
+        setCustomMessage({
+          text: 'Skopiowano JSON usuwania do schowka! W otwartym Issue wklej go (Ctrl+V / Cmd+V), kliknij Create i zatwierdź przyciskiem Approve w GitHub Actions.',
+          isError: false,
+        });
+      } catch {
+        setCustomMessage({
+          text: 'Nie udało się automatycznie skopiować — spróbuj dla mniejszej liczby pozycji.',
+          isError: true,
+        });
+      }
+    } else {
+      setCustomMessage({
+        text: `Otwarto Issue trwałego usunięcia (${targetItems.length} rzeczy). Kliknij Create — workflow pokaże podgląd i poczeka na przycisk Approve w GitHub Actions.`,
+        isError: false,
+      });
+    }
+
+    window.open(result.url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCopyCustomItemsJson = async () => {
+    if (selectedItems.length === 0) return;
+    const json = formatCustomItemsJson(selectedItems);
+    try {
+      await navigator.clipboard.writeText(json);
+      setCustomMessage({ text: `Skopiowano JSON (${selectedItems.length} rzeczy) 📋`, isError: false });
+    } catch {
+      setCustomMessage({ text: 'Nie udało się skopiować do schowka — użyj „Pobierz JSON”.', isError: true });
+    }
+  };
+
+  const handleDownloadCustomItemsJson = () => {
+    if (selectedItems.length === 0) return;
+    const json = formatCustomItemsJson(selectedItems);
+    const blob = new Blob([json + '\n'], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'customItems.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setCustomMessage({ text: 'Pobrano plik customItems.json ⬇️', isError: false });
+  };
+
   const handleRefreshLocal = () => {
     setLocalSnapshot(loadStoredCustomItems());
     setCustomMessage({ text: 'Odświeżono listę z localStorage.', isError: false });
   };
+
+  /* ---------- Chmura ---------- */
 
   const handleConnect = async () => {
     setBusy(true);
@@ -211,44 +355,13 @@ export function AdminPanel({
     setMessage({ text: 'Odłączono. Lista dalej zapisuje się w tej przeglądarce.', isError: false });
   };
 
-  /* ---------- Obrazki AI ---------- */
-
-  const handleSaveAi = () => {
-    saveAiConfig({ clientId: aiClientId.trim(), projectId: aiProjectId.trim() });
-    setAiMessage({ text: 'Zapisano ✅ — teraz kliknij „Zaloguj przez Google”.', isError: false });
-  };
-
-  const handleAiSignIn = async () => {
-    if (aiBusy) return;
-    setAiBusy(true);
-    setAiMessage(null);
-    try {
-      await signInWithGoogle();
-      setAiSignedIn(true);
-      setAiMinutes(minutesLeft());
-      setAiMessage({ text: 'Zalogowano ✅ — token trzymamy tylko w pamięci przeglądarki.', isError: false });
-    } catch (e) {
-      setAiMessage({
-        text: 'Logowanie nie udało się: ' + (e instanceof Error ? e.message : String(e)),
-        isError: true,
-      });
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const handleAiSignOut = () => {
-    signOutFromGoogle();
-    setAiSignedIn(false);
-    setAiMinutes(0);
-    setAiMessage({ text: 'Wylogowano i cofnięto zgodę — token usunięty z pamięci.', isError: false });
-  };
-
   const handleCopyGistId = () => {
     void navigator.clipboard.writeText(gistId).then(() => {
       setMessage({ text: 'Skopiowano ID chmurki 📋', isError: false });
     });
   };
+
+  /* ---------- Kopia i reset ---------- */
 
   const handleResetToDefaults = async () => {
     const confirmed = window.confirm(
@@ -304,66 +417,6 @@ export function AdminPanel({
     }
   };
 
-  const handleOpenRepoIssue = async () => {
-    if (repoExportItems.length === 0) {
-      setRepoMessage({
-        text: 'Wszystkie własne rzeczy są już zapisane w repozytorium (zaznacz „Wszystkie własne”, jeśli chcesz zaktualizować istniejące).',
-        isError: false,
-      });
-      return;
-    }
-
-    const result = buildCustomItemsIssueExport(repoExportItems);
-
-    if (result.needsClipboardPaste) {
-      try {
-        await navigator.clipboard.writeText(result.json);
-        setRepoMessage({
-          text:
-            result.inlineImageCount > 0
-              ? 'Skopiowano JSON ze zdjęciami do schowka! W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V) i kliknij Create — workflow pokaże podgląd do akceptacji (`/ok`).'
-              : 'Skopiowano JSON do schowka (lista była za duża na URL). W otwartym Issue wklej go w miejsce `[]` (Ctrl+V / Cmd+V) i kliknij Create.',
-          isError: false,
-        });
-      } catch {
-        setRepoMessage({
-          text: 'Nie udało się automatycznie skopiować — kliknij „Kopiuj JSON” i wklej go do otwartego Issue.',
-          isError: true,
-        });
-      }
-    } else {
-      setRepoMessage({
-        text: 'Otwarto gotowe Issue na GitHubie — kliknij Create. Workflow zawsze najpierw pokaże podgląd w komentarzu i poczeka na `/ok` przed zapisem w `main`.',
-        isError: false,
-      });
-    }
-
-    window.open(result.url, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleCopyCustomItemsJson = async () => {
-    if (repoExportItems.length === 0) return;
-    const json = formatCustomItemsJson(repoExportItems);
-    try {
-      await navigator.clipboard.writeText(json);
-      setRepoMessage({ text: `Skopiowano JSON (${repoExportItems.length} rzeczy) 📋`, isError: false });
-    } catch {
-      setRepoMessage({ text: 'Nie udało się skopiować do schowka — użyj „Pobierz JSON”.', isError: true });
-    }
-  };
-
-  const handleDownloadCustomItemsJson = () => {
-    if (repoExportItems.length === 0) return;
-    const json = formatCustomItemsJson(repoExportItems);
-    const blob = new Blob([json + '\n'], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'customItems.json';
-    a.click();
-    URL.revokeObjectURL(a.href);
-    setRepoMessage({ text: 'Pobrano plik customItems.json ⬇️', isError: false });
-  };
-
   const handleExport = () => {
     const payload = {
       app: 'Mój Plecaczek',
@@ -405,10 +458,43 @@ export function AdminPanel({
     reader.readAsText(file);
   };
 
+  /* ---------- Obrazki AI (wyłączone flagą) ---------- */
+
+  const handleSaveAi = () => {
+    saveAiConfig({ clientId: aiClientId.trim(), projectId: aiProjectId.trim() });
+    setAiMessage({ text: 'Zapisano ✅ — teraz kliknij „Zaloguj przez Google”.', isError: false });
+  };
+
+  const handleAiSignIn = async () => {
+    if (aiBusy) return;
+    setAiBusy(true);
+    setAiMessage(null);
+    try {
+      await signInWithGoogle();
+      setAiSignedIn(true);
+      setAiMinutes(minutesLeft());
+      setAiMessage({ text: 'Zalogowano ✅ — token trzymamy tylko w pamięci przeglądarki.', isError: false });
+    } catch (e) {
+      setAiMessage({
+        text: 'Logowanie nie udało się: ' + (e instanceof Error ? e.message : String(e)),
+        isError: true,
+      });
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleAiSignOut = () => {
+    signOutFromGoogle();
+    setAiSignedIn(false);
+    setAiMinutes(0);
+    setAiMessage({ text: 'Wylogowano i cofnięto zgodę — token usunięty z pamięci.', isError: false });
+  };
+
   const tabs: { id: AdminTab; label: string; badge?: number }[] = [
-    { id: 'repo', label: '🐙 GitHub i kopia', badge: pendingRepoItems.length || undefined },
-    { id: 'cloud', label: '☁️ Chmura (Gist)' },
     { id: 'custom', label: '📦 Własne rzeczy', badge: allCustomEntries.length },
+    { id: 'cloud', label: '☁️ Chmura (Gist)' },
+    { id: 'backup', label: '💾 Kopia i reset' },
   ];
 
   return (
@@ -428,22 +514,20 @@ export function AdminPanel({
               🛠️ Panel admina
             </h2>
             <p className="text-xs text-slate-500">
-              Pamięć lokalna, chmura Gist, własne rzeczy i eksport do GitHub
+              Własne rzeczy, GitHub Issue, chmura Gist i kopia zapasowa
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
-              cloudConnected
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-slate-100 text-slate-600 border-slate-200'
-            }`}
-          >
-            {cloudConnected ? '🟢 Chmura połączona' : '⚪ Tryb lokalny'}
-          </span>
-        </div>
+        <span
+          className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
+            cloudConnected
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-slate-100 text-slate-600 border-slate-200'
+          }`}
+        >
+          {cloudConnected ? '🟢 Chmura połączona' : '⚪ Tryb lokalny'}
+        </span>
       </div>
 
       {/* Statystyki */}
@@ -457,9 +541,9 @@ export function AdminPanel({
           <div className="text-2xl font-black text-indigo-600 mt-1">{allCustomEntries.length}</div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase text-slate-400">Tylko lokalnie / nowe</div>
-          <div className={`text-2xl font-black mt-1 ${localOnlyEntries.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {localOnlyEntries.length}
+          <div className="text-[11px] font-bold uppercase text-slate-400">Do wysłania / zmienione</div>
+          <div className={`text-2xl font-black mt-1 ${pendingEntries.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+            {pendingEntries.length}
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
@@ -475,7 +559,7 @@ export function AdminPanel({
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 min-w-[140px] px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 min-w-[160px] px-4 py-2.5 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100'
@@ -495,26 +579,35 @@ export function AdminPanel({
         ))}
       </div>
 
-      {/* TAB 1: Własne rzeczy (localStorage + stan + repo) */}
+      {/* TAB 1: Własne rzeczy + GitHub Actions (wszystko w jednym miejscu) */}
       {activeTab === 'custom' && (
         <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-bold text-slate-800">Własne rzeczy (Custom items)</h3>
-              <p className="text-xs text-slate-500">
-                Lista obejmuje rzeczy z <code>localStorage</code>, bieżącego stanu aplikacji oraz repozytorium{' '}
-                <code>src/data/customItems.json</code>.
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-slate-800">Własne rzeczy</h3>
+              <p className="text-xs text-slate-500 leading-relaxed max-w-3xl">
+                Zaznacz pozycje, które chcesz <b>dodać / zaktualizować</b> lub <b>trwale usunąć</b> w{' '}
+                <a
+                  href={`${GITHUB_REPO_URL}/blob/main/src/data/customItems.json`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline hover:text-slate-700"
+                >
+                  src/data/customItems.json
+                </a>
+                . Workflow GitHub Actions zawsze najpierw pokazuje podgląd i czeka na kliknięcie <b>Approve</b>.
               </p>
             </div>
             <button
               type="button"
               onClick={handleRefreshLocal}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer shrink-0"
             >
               🔄 Odśwież z localStorage
             </button>
           </div>
 
+          {/* Wyszukiwarka + filtry */}
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
@@ -535,12 +628,12 @@ export function AdminPanel({
               </button>
               <button
                 type="button"
-                onClick={() => setCustomFilter('local')}
+                onClick={() => setCustomFilter('pending')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  customFilter === 'local' ? 'bg-white text-amber-700 shadow-2xs' : 'text-slate-600'
+                  customFilter === 'pending' ? 'bg-white text-amber-700 shadow-2xs' : 'text-slate-600'
                 }`}
               >
-                Tylko lokalnie ({localOnlyEntries.length})
+                Nowe / zmienione ({pendingEntries.length})
               </button>
               <button
                 type="button"
@@ -549,7 +642,75 @@ export function AdminPanel({
                   customFilter === 'repo' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600'
                 }`}
               >
-                W repo ({repoEntries.length})
+                W repozytorium ({repoEntries.length})
+              </button>
+            </div>
+          </div>
+
+          {/* Pasek akcji zbiorczych dla zaznaczonych pozycji */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <span className="font-bold text-slate-700">Zaznaczono: {selectedItems.length}</span>
+              <button
+                type="button"
+                onClick={selectVisible}
+                disabled={filteredCustomEntries.length === 0}
+                className="text-indigo-600 hover:text-indigo-800 disabled:opacity-40 font-bold cursor-pointer"
+              >
+                Zaznacz widoczne
+              </button>
+              {pendingEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(pendingEntries.map((e) => e.item.id))}
+                  className="text-amber-700 hover:text-amber-900 font-bold cursor-pointer"
+                >
+                  Zaznacz nowe/zmienione ({pendingEntries.length})
+                </button>
+              )}
+              {selectedItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="text-slate-500 hover:text-slate-700 font-bold cursor-pointer"
+                >
+                  Odznacz
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleOpenAddIssue(selectedItems)}
+                disabled={selectedItems.length === 0}
+                className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white font-semibold rounded-xl text-xs shadow-sm transition cursor-pointer"
+              >
+                🐙 Wyślij do GitHub ({selectedItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleOpenDeleteIssue(selectedRepoItems)}
+                disabled={selectedRepoItems.length === 0}
+                className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-semibold rounded-xl text-xs shadow-sm transition cursor-pointer"
+              >
+                🗑️ Usuń trwale zaznaczone ({selectedRepoItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyCustomItemsJson()}
+                disabled={selectedItems.length === 0}
+                className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-40 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer"
+              >
+                📋 Kopiuj JSON
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadCustomItemsJson}
+                disabled={selectedItems.length === 0}
+                className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-40 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer"
+              >
+                ⬇️ Pobierz JSON
               </button>
             </div>
           </div>
@@ -569,12 +730,23 @@ export function AdminPanel({
               {filteredCustomEntries.map((entry) => {
                 const { item } = entry;
                 const owner = personById(item.personId);
+                const checked = selectedSet.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className="p-3.5 sm:p-4 bg-white hover:bg-slate-50/70 transition flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
+                    className={`p-3.5 sm:p-4 transition flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                      checked ? 'bg-indigo-50/40' : 'bg-white hover:bg-slate-50/70'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelected(item.id)}
+                        aria-label={`Zaznacz ${item.name}`}
+                        className="w-4 h-4 rounded accent-indigo-600 shrink-0 cursor-pointer"
+                      />
+
                       <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
                         {item.aiImage ? (
                           <img
@@ -592,60 +764,81 @@ export function AdminPanel({
                         )}
                       </div>
 
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-slate-800 truncate">{item.name}</span>
+                          <span
+                            title={`ID: ${item.id}${entry.inRepo ? ' · w repozytorium' : ' · tylko lokalnie'}${entry.inLocalStorage ? ' · localStorage' : ''}${cloudConnected && entry.inState ? ' · chmura' : ''}`}
+                            className="font-bold text-slate-800 truncate"
+                          >
+                            {item.name}
+                          </span>
                           {owner && (
                             <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${owner.color}`}>
                               {owner.icon} {owner.name}
                             </span>
                           )}
+                          {!entry.inRepo ? (
+                            <span
+                              title="Nie ma jeszcze w repozytorium — zaznacz i kliknij „Wyślij do GitHub”"
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
+                            >
+                              Nowe
+                            </span>
+                          ) : entry.modifiedLocally ? (
+                            <span
+                              title="Zmienione lokalnie — zaznacz i kliknij „Wyślij do GitHub”, aby zaktualizować repozytorium"
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200"
+                            >
+                              Zmienione
+                            </span>
+                          ) : null}
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
-                          {item.id}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 mt-1.5">
-                          {entry.inLocalStorage && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                              localStorage
-                            </span>
-                          )}
-                          {cloudConnected && entry.inState && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              chmura
-                            </span>
-                          )}
-                          {entry.inRepo ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              w repo
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              tylko lokalnie (nie ma w repo)
-                            </span>
-                          )}
-                          {item.categoryIds.map((catId) => {
-                            const cat = CATEGORY_BY_ID.get(catId);
-                            return (
-                              <span
-                                key={catId}
-                                className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600"
-                              >
-                                {cat ? `${cat.icon} ${cat.name}` : catId}
-                              </span>
-                            );
-                          })}
-                        </div>
+
+                        {item.categoryIds.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {item.categoryIds.map((catId) => {
+                              const cat = CATEGORY_BY_ID.get(catId);
+                              return (
+                                <span
+                                  key={catId}
+                                  className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600"
+                                >
+                                  {cat ? `${cat.icon} ${cat.name}` : catId}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCustomEntry(entry)}
-                      className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer"
-                    >
-                      🗑️ Usuń
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onEditItem(item)}
+                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
+                      >
+                        ✏️ Edytuj
+                      </button>
+                      {entry.inRepo ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenDeleteIssue([item])}
+                          title="Otwórz GitHub Issue, aby trwale usunąć tę rzecz z repozytorium"
+                          className="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+                        >
+                          Usuń trwale
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLocalEntry(entry)}
+                          className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition cursor-pointer"
+                        >
+                          🗑️ Usuń
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -754,164 +947,74 @@ export function AdminPanel({
         </section>
       )}
 
-      {/* TAB 3: GitHub Issue, kopia zapasowa i reset */}
-      {activeTab === 'repo' && (
+      {/* TAB 3: Kopia zapasowa i reset */}
+      {activeTab === 'backup' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Zapis do repozytorium GitHub */}
           <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-800">
-                🐙 Zapis w repozytorium GitHub (bez tokenu)
-              </h3>
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                nowe: {pendingRepoItems.length}
-              </span>
-            </div>
+            <h3 className="text-base font-bold text-slate-800">Kopia zapasowa na dysku</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Otwiera gotowe <b>GitHub Issue</b> na Twoim koncie (bez tokenu w przeglądarce). Workflow{' '}
-              <b>zawsze najpierw pokazuje podgląd w komentarzu</b> (z wygenerowaną grafiką AI, jeśli ustawiony jest{' '}
-              <code className="text-[10px] bg-slate-100 px-1 rounded">GEMINI_API_KEY</code>) i dopiero po wpisaniu{' '}
-              <b>/ok</b> zapisuje rzeczy do <code className="text-[10px] bg-slate-100 px-1 rounded">src/data/customItems.json</code>{' '}
-              oraz przebudowuje GitHub Pages.
+              Pobierz pełną kopię listy, własnych rzeczy oraz szablonów wyjazdów jako plik JSON lub wczytaj ją z dysku.
             </p>
-
-            {customItems.length > 0 && pendingRepoItems.length !== customItems.length && (
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={exportAllCustom}
-                  onChange={(e) => setExportAllCustom(e.target.checked)}
-                  className="w-4 h-4 rounded accent-indigo-600"
-                />
-                <span>Uwzględnij wszystkie własne ({customItems.length}) zamiast tylko nowych ({pendingRepoItems.length})</span>
-              </label>
-            )}
-
-            {repoExportItems.length > 0 && (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-600">
-                <div className="font-bold text-slate-700 mb-1">Do wysłania ({repoExportItems.length}):</div>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {repoExportItems.map((i) => (
-                    <li key={i.id}>
-                      {i.name} <span className="text-[10px] text-slate-400 font-mono">({i.id})</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => void handleOpenRepoIssue()}
-                disabled={repoExportItems.length === 0}
-                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white font-semibold rounded-xl text-xs shadow-sm transition cursor-pointer"
+                onClick={handleExport}
+                className="px-4 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-semibold rounded-xl text-sm transition cursor-pointer"
               >
-                🐙 Wyślij do GitHub przez Issue ({repoExportItems.length})
+                ⬇️ Pobierz kopię
               </button>
               <button
                 type="button"
-                onClick={() => void handleCopyCustomItemsJson()}
-                disabled={repoExportItems.length === 0}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition cursor-pointer"
               >
-                📋 Kopiuj JSON
+                ⬆️ Wczytaj kopię
               </button>
-              <button
-                type="button"
-                onClick={handleDownloadCustomItemsJson}
-                disabled={repoExportItems.length === 0}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer"
-              >
-                ⬇️ Pobierz JSON
-              </button>
+              <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleImportFile} />
             </div>
+          </section>
 
-            {repoMessage && (
-              <p className={`text-xs font-semibold leading-relaxed ${repoMessage.isError ? 'text-rose-600' : 'text-emerald-700'}`}>
-                {repoMessage.text}
+          <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
+            <h3 className="text-base font-bold text-slate-800">Reset i czysta wersja</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Przydatne, gdy chcesz zacząć od zera z nowym układem 8 kategorii i zresetować katalog domyślny.{' '}
+              <b>Własne dodane rzeczy i szablony wyjazdów zostają zachowane.</b>
+            </p>
+
+            {message && (
+              <p className={`text-sm font-semibold ${message.isError ? 'text-rose-600' : 'text-emerald-600'}`}>
+                {message.text}
               </p>
             )}
 
-            <p className="text-[10px] text-slate-400">
-              Plik docelowy:{' '}
-              <a
-                href={`${GITHUB_REPO_URL}/blob/main/src/data/customItems.json`}
-                target="_blank"
-                rel="noreferrer"
-                className="underline hover:text-slate-600"
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => void handleResetToDefaults()}
+                disabled={resetBusy || busy || deleteBusy}
+                className="w-full px-4 py-2.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
               >
-                src/data/customItems.json
-              </a>
-            </p>
-          </section>
+                <span>{resetBusy ? '⏳ Resetowanie…' : '🔄'}</span>
+                <span>
+                  {cloudConnected
+                    ? 'Zresetuj chmurę i pamięć do czystej wersji domyślnej'
+                    : 'Zresetuj listę do czystej wersji domyślnej'}
+                </span>
+              </button>
 
-          <div className="space-y-4">
-            {/* Kopia zapasowa */}
-            <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
-              <h3 className="text-base font-bold text-slate-800">Kopia zapasowa na dysku</h3>
-              <div className="flex flex-wrap gap-2">
+              {cloudConnected && (
                 <button
                   type="button"
-                  onClick={handleExport}
-                  className="px-4 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-semibold rounded-xl text-sm transition cursor-pointer"
+                  onClick={() => void handleDeleteCloud()}
+                  disabled={deleteBusy || busy || resetBusy}
+                  className="w-full px-4 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold rounded-xl text-xs transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
-                  ⬇️ Pobierz kopię
+                  <span>{deleteBusy ? '⏳ Usuwanie…' : '🗑️'}</span>
+                  <span>Skasuj zapisaną kopię w chmurze (usuń Gist z GitHub)</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition cursor-pointer"
-                >
-                  ⬆️ Wczytaj kopię
-                </button>
-                <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleImportFile} />
-              </div>
-            </section>
-
-            {/* Reset i czysta wersja */}
-            <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
-              <h3 className="text-base font-bold text-slate-800">Reset i czysta wersja</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Przydatne, gdy chcesz zacząć od zera z nowym układem 8 kategorii i zresetować katalog domyślny.{' '}
-                <b>Własne dodane rzeczy i szablony wyjazdów zostają zachowane.</b>
-              </p>
-
-              {message && (
-                <p className={`text-sm font-semibold ${message.isError ? 'text-rose-600' : 'text-emerald-600'}`}>
-                  {message.text}
-                </p>
               )}
-
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleResetToDefaults()}
-                  disabled={resetBusy || busy || deleteBusy}
-                  className="w-full px-4 py-2.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
-                >
-                  <span>{resetBusy ? '⏳ Resetowanie…' : '🔄'}</span>
-                  <span>
-                    {cloudConnected
-                      ? 'Zresetuj chmurę i pamięć do czystej wersji domyślnej'
-                      : 'Zresetuj listę do czystej wersji domyślnej'}
-                  </span>
-                </button>
-
-                {cloudConnected && (
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteCloud()}
-                    disabled={deleteBusy || busy || resetBusy}
-                    className="w-full px-4 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold rounded-xl text-xs transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                  >
-                    <span>{deleteBusy ? '⏳ Usuwanie…' : '🗑️'}</span>
-                    <span>Skasuj zapisaną kopię w chmurze (usuń Gist z GitHub)</span>
-                  </button>
-                )}
-              </div>
-            </section>
-          </div>
+            </div>
+          </section>
         </div>
       )}
 
