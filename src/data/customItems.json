@@ -1,19 +1,5 @@
 [
   {
-    "id": "custom-1797976405716",
-    "personId": "marek",
-    "name": "Dupa",
-    "svgKey": "koszulka",
-    "emoji": "📦",
-    "categoryIds": [
-      "lato"
-    ],
-    "quantities": {
-      "lato": 1
-    },
-    "packedIn": []
-  },
-  {
     "id": "custom-1798113798920",
     "personId": "aga",
     "name": "Jedzenie na podróż",
