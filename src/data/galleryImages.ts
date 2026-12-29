@@ -39,6 +39,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'rozdzielnik_gniazda', name: 'Rozdzielnik / złodziej do gniazdek', category: 'Gospodarcze', url: '/items/rozdzielnik_gniazda.png' },
   { id: 'proszek_pudelko', name: 'Proszek do prania (pudełko z miarką)', category: 'Gospodarcze', url: '/items/proszek_pudelko.jpg' },
   { id: 'proszek_plyn', name: 'Płyn do prania (butelka)', category: 'Gospodarcze', url: '/items/proszek_plyn.jpg' },
+  { id: 'kapsulki_zmywarka', name: 'Kapsułki do zmywarki (etui podróżne)', category: 'Gospodarcze', url: '/items/kapsulki_zmywarka.jpg' },
   { id: 'zapalniczka_czerwona', name: 'Zapalniczka piezoelektryczna', category: 'Gospodarcze', url: '/items/zapalniczka_czerwona.jpg' },
   { id: 'zapalniczka_metalowa', name: 'Zapalniczka metalowa (benzynowa)', category: 'Gospodarcze', url: '/items/zapalniczka_metalowa.jpg' },
 
@@ -57,6 +58,8 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'czapka_daszek_v2', name: 'Czapka z daszkiem (wariant 2)', category: 'Czapki & Nakrycia głowy', url: '/items/czapka_daszek_v2.jpg' },
   { id: 'szalik_komin', name: 'Szalik wełniany & Komin polarowy', category: 'Czapki & Nakrycia głowy', url: '/items/szalik_komin.jpg' },
   { id: 'okulary_aga', name: 'Okulary słoneczne prostokątne czarne (Aga)', category: 'Akcesoria & Narzędzia', url: '/items/okulary_aga.jpg' },
+  { id: 'okulary_marek', name: 'Okulary przeciwsłoneczne klasyczne (Marek)', category: 'Akcesoria & Narzędzia', url: '/items/okulary_marek.jpg' },
+  { id: 'okulary_ania', name: 'Okulary przeciwsłoneczne dziecięce (Ania)', category: 'Akcesoria & Narzędzia', url: '/items/okulary_ania.jpg' },
 
   // ——— 🧥 Kurtki & Swetry & Odzież codzienna ———
   { id: 'buty_trekkingowe', name: 'Buty trekkingowe górskie', category: 'Odzież & Przeciwdeszczowe', url: '/items/buty_trekkingowe.jpg' },
@@ -91,6 +94,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'kurtka_ania', name: 'Kurtka przeciwdeszczowa dziecięca (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/kurtka_ania.jpg' },
   { id: 'rekawiczki_narciarskie_marek', name: 'Rękawice narciarskie męskie (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_narciarskie_marek.jpg' },
   { id: 'rekawiczki_narciarskie_ania', name: 'Rękawiczki narciarskie dziecięce (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_narciarskie_ania.jpg' },
+  { id: 'rekawiczki_ania', name: 'Rękawiczki zimowe dzianinowe (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_ania.jpg' },
   { id: 'rekawiczki_rowerowe', name: 'Rękawiczki rowerowe (bez palców)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_rowerowe.jpg' },
   { id: 'softshell_koralowy', name: 'Kurtka Softshell (koralowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_koralowy.jpg' },
   { id: 'softshell_grafitowy', name: 'Kurtka Softshell męska (grafitowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_grafitowy.jpg' },
@@ -149,6 +153,10 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'szczoteczka_dziecieca', name: 'Szczoteczka do zębów elektryczna dziecięca', category: 'Higiena & Kosmetyczka', url: '/items/szczoteczka_dziecieca.jpg' },
   { id: 'grzebien', name: 'Grzebień kieszonkowy (szylkret)', category: 'Higiena & Kosmetyczka', url: '/items/grzebien.jpg' },
   { id: 'szczotka_wlosow', name: 'Szczotka do włosów z poduszką', category: 'Higiena & Kosmetyczka', url: '/items/szczotka_wlosow.jpg' },
+  { id: 'gumki_wlosow', name: 'Gumki do włosów i frotki (Ania)', category: 'Higiena & Kosmetyczka', url: '/items/gumki_wlosow.jpg' },
+  { id: 'spinki_wlosow', name: 'Spinki do włosów (Ania)', category: 'Higiena & Kosmetyczka', url: '/items/spinki_wlosow.jpg' },
+  { id: 'perfumy_marek', name: 'Perfumy męskie (Marek)', category: 'Higiena & Kosmetyczka', url: '/items/perfumy_marek.jpg' },
+  { id: 'perfumy_aga', name: 'Perfumy damskie (Aga)', category: 'Higiena & Kosmetyczka', url: '/items/perfumy_aga.jpg' },
 
   // ——— 🔌 Elektronika & Ładowarki ———
   { id: 'airtag_bagaz', name: 'AirTag do bagażu rejestrowanego', category: 'Elektronika & Kable', url: '/items/airtag_bagaz.png' },
@@ -180,5 +188,8 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'kredki', name: 'Kredki w piórniku (Ania)', category: 'Dziecięce & Zabawa', url: '/items/kredki.jpg' },
   { id: 'piornik', name: 'Piórnik szkolny z chmurką (Ania)', category: 'Dziecięce & Zabawa', url: '/items/piornik.jpg' },
   { id: 'loki_toki', name: 'Loki-toki / Walkie-talkie (Ania)', category: 'Dziecięce & Zabawa', url: '/items/loki_toki.jpg' },
+  { id: 'przekaski', name: 'Przekąski na wycieczkę (Ania)', category: 'Dziecięce & Zabawa', url: '/items/przekaski.jpg' },
+  { id: 'maskotka', name: 'Ulubiona maskotka króliczek (Ania)', category: 'Dziecięce & Zabawa', url: '/items/maskotka.jpg' },
+  { id: 'zabawki', name: 'Zabawki podróżne (Ania)', category: 'Dziecięce & Zabawa', url: '/items/zabawki.jpg' },
   { id: 'pilka_do_usypiania', name: 'Piłka do usypiania', category: 'Niemowlę & Dziecko', url: '/items/pilka_do_usypiania_custom_1798003980929.jpg' },
 ];

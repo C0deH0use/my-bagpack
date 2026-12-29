@@ -385,11 +385,6 @@ export default function App() {
     }
   };
 
-  const handleSelectAllPersons = () => {
-    setSelectedPersonIds(allFamilyIds);
-    setIncludeShared(true);
-  };
-
   const handleTogglePerson = (id: string) => {
     setSelectedPersonIds((prev) => {
       if (prev.includes(id)) {
@@ -655,7 +650,6 @@ export default function App() {
                   selectedPersonIds={selectedPersonIds}
                   includeShared={includeShared}
                   doneIds={personDoneIds}
-                  onSelectAll={handleSelectAllPersons}
                   onTogglePerson={handleTogglePerson}
                   onToggleShared={handleToggleShared}
                 />

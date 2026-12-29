@@ -1552,7 +1552,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "marek",
     "categoryId": "wyjazd",
-    "variantId": "wektor",
+    "variantId": "marek",
     "quantity": 1,
     "packed": false
   },
@@ -1561,7 +1561,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "marek",
     "categoryId": "lato",
-    "variantId": "wektor",
+    "variantId": "marek",
     "quantity": 1,
     "packed": false
   },
@@ -1570,7 +1570,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "marek",
     "categoryId": "rower",
-    "variantId": "wektor",
+    "variantId": "marek",
     "quantity": 1,
     "packed": false
   },
@@ -1579,7 +1579,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "marek",
     "categoryId": "narty",
-    "variantId": "wektor",
+    "variantId": "marek",
     "quantity": 1,
     "packed": false
   },
@@ -1588,7 +1588,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "marek",
     "categoryId": "spacer",
-    "variantId": "wektor",
+    "variantId": "marek",
     "quantity": 1,
     "packed": false
   },
@@ -3015,7 +3015,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "ania",
     "categoryId": "lato",
-    "variantId": "wektor",
+    "variantId": "ania",
     "quantity": 1,
     "packed": false
   },
@@ -3024,7 +3024,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "ania",
     "categoryId": "spacer",
-    "variantId": "wektor",
+    "variantId": "ania",
     "quantity": 1,
     "packed": false
   },
@@ -3033,7 +3033,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "ania",
     "categoryId": "rower",
-    "variantId": "wektor",
+    "variantId": "ania",
     "quantity": 1,
     "packed": false
   },
@@ -3042,7 +3042,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "ania",
     "categoryId": "narty",
-    "variantId": "wektor",
+    "variantId": "ania",
     "quantity": 1,
     "packed": false
   },
@@ -3051,7 +3051,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "okulary_sloneczne",
     "personId": "ania",
     "categoryId": "wycieczka_szkolna",
-    "variantId": "wektor",
+    "variantId": "ania",
     "quantity": 1,
     "packed": false
   },

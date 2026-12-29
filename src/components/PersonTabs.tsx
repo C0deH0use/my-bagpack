@@ -1,6 +1,5 @@
 import type { Person } from '../domain/entities';
 import {
-  ALL_PERSONS_VIEW,
   getFamilyMembers,
   getSharedPerson,
 } from '../domain/services/personService';
@@ -10,7 +9,6 @@ interface PersonTabsProps {
   selectedPersonIds: string[];
   includeShared: boolean;
   doneIds: ReadonlySet<string>;
-  onSelectAll: () => void;
   onTogglePerson: (id: string) => void;
   onToggleShared: () => void;
 }
@@ -24,14 +22,11 @@ export function PersonTabs({
   selectedPersonIds,
   includeShared,
   doneIds,
-  onSelectAll,
   onTogglePerson,
   onToggleShared,
 }: PersonTabsProps) {
   const familyMembers = getFamilyMembers(persons);
   const sharedPerson = getSharedPerson(persons);
-  const allActive =
-    familyMembers.every((m) => selectedPersonIds.includes(m.id)) && includeShared;
   const isSharedDone = doneIds.has(sharedPerson.id);
   const onlySharedActive = selectedPersonIds.length === 0 && includeShared;
 
@@ -47,24 +42,6 @@ export function PersonTabs({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <button
-          type="button"
-          onClick={onSelectAll}
-          title="Pokaż rzeczy wszystkich osób i wspólne"
-          className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl border text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer ${
-            allActive
-              ? 'bg-slate-800 text-white border-slate-800 ring-2 ring-indigo-500 font-bold shadow-xs'
-              : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border-slate-200 font-medium'
-          }`}
-        >
-          <span className="text-base sm:text-lg leading-none">{ALL_PERSONS_VIEW.icon}</span>
-          <span>{ALL_PERSONS_VIEW.name}</span>
-        </button>
-
-        {familyMembers.length > 0 && (
-          <span className="w-px h-6 bg-slate-200 mx-0.5" aria-hidden="true" />
-        )}
-
         {familyMembers.map((person) => {
           const isActive = selectedPersonIds.includes(person.id);
           const isDone = doneIds.has(person.id);
@@ -93,7 +70,9 @@ export function PersonTabs({
           );
         })}
 
-        <span className="w-px h-6 bg-slate-200 mx-0.5" aria-hidden="true" />
+        {familyMembers.length > 0 && (
+          <span className="w-px h-6 bg-slate-200 mx-0.5" aria-hidden="true" />
+        )}
 
         <button
           type="button"

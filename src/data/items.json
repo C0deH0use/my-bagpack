@@ -394,7 +394,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:gumki_wlosow"
+        "src": "/items/gumki_wlosow.jpg"
       }
     ]
   },
@@ -472,7 +472,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:kapsulki_zmywarka"
+        "src": "/items/kapsulki_zmywarka.jpg"
       }
     ]
   },
@@ -979,17 +979,22 @@
   {
     "id": "okulary_sloneczne",
     "name": "Okulary przeciwsłoneczne",
-    "defaultVariantId": "wektor",
+    "defaultVariantId": "marek",
     "variants": [
       {
-        "id": "wektor",
-        "label": "Klasyczne",
-        "src": "svg:okulary"
+        "id": "marek",
+        "label": "Męskie klasyczne",
+        "src": "/items/okulary_marek.jpg"
       },
       {
         "id": "aga",
         "label": "Prostokątne",
         "src": "/items/okulary_aga.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziecięce",
+        "src": "/items/okulary_ania.jpg"
       }
     ]
   },
@@ -1073,12 +1078,12 @@
       {
         "id": "meskie",
         "label": "Męskie",
-        "src": "svg:perfumy_meskie"
+        "src": "/items/perfumy_marek.jpg"
       },
       {
         "id": "damskie",
         "label": "Damskie",
-        "src": "svg:perfumy"
+        "src": "/items/perfumy_aga.jpg"
       }
     ]
   },
@@ -1255,7 +1260,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:przekaski"
+        "src": "/items/przekaski.jpg"
       }
     ]
   },
@@ -1320,7 +1325,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:rekawiczki"
+        "src": "/items/rekawiczki_ania.jpg"
       }
     ]
   },
@@ -1483,7 +1488,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:spinki_wlosow"
+        "src": "/items/spinki_wlosow.jpg"
       }
     ]
   },
@@ -1752,7 +1757,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:maskotka"
+        "src": "/items/maskotka.jpg"
       }
     ]
   },
@@ -1807,7 +1812,7 @@
     "variants": [
       {
         "id": "default",
-        "src": "svg:zabawki"
+        "src": "/items/zabawki.jpg"
       }
     ]
   },
