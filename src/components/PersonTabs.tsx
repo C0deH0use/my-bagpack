@@ -16,7 +16,7 @@ interface PersonTabsProps {
 }
 
 /**
- * Pasek kontekstu osób w trybie bez szablonu wyjazdu i w katalogu (multiselect).
+ * Pasek kontekstu osób w trybie bez szablonu wyjazdu (multiselect).
  * Lista osób jest pobierana dynamicznie z konfiguracji użytkownika.
  */
 export function PersonTabs({
@@ -36,43 +36,43 @@ export function PersonTabs({
   const onlySharedActive = selectedPersonIds.length === 0 && includeShared;
 
   return (
-    <section className="mb-6 no-print">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
           Kto pakuje:
         </h2>
-        <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
-          💡 Możesz wybrać kilka osób naraz
+        <span className="text-[11px] text-slate-400 hidden sm:inline">
+          Możesz wybrać kilka osób naraz
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onSelectAll}
           title="Pokaż rzeczy wszystkich osób i wspólne"
-          className={`px-4 py-2.5 rounded-2xl border text-sm transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl border text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer ${
             allActive
-              ? 'bg-slate-700 text-white border-slate-700 ring-2 ring-indigo-500 scale-105 font-bold shadow-md'
-              : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200 font-medium'
+              ? 'bg-slate-800 text-white border-slate-800 ring-2 ring-indigo-500 font-bold shadow-xs'
+              : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border-slate-200 font-medium'
           }`}
         >
-          <span className="text-xl">{ALL_PERSONS_VIEW.icon}</span>
+          <span className="text-base sm:text-lg leading-none">{ALL_PERSONS_VIEW.icon}</span>
           <span>{ALL_PERSONS_VIEW.name}</span>
         </button>
 
         {familyMembers.length > 0 && (
-          <span className="w-px self-stretch bg-slate-300 mx-1" aria-hidden="true" />
+          <span className="w-px h-6 bg-slate-200 mx-0.5" aria-hidden="true" />
         )}
 
         {familyMembers.map((person) => {
           const isActive = selectedPersonIds.includes(person.id);
           const isDone = doneIds.has(person.id);
           const classes = isActive
-            ? `${person.color} ring-2 ring-indigo-500 scale-105 font-bold shadow-md`
+            ? `${person.color} ring-2 ring-indigo-500 font-bold shadow-xs`
             : isDone
               ? 'bg-emerald-100 text-emerald-800 border-emerald-400 font-bold'
-              : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200 font-medium';
+              : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border-slate-200 font-medium';
           return (
             <button
               key={person.id}
@@ -80,12 +80,12 @@ export function PersonTabs({
               onClick={() => onTogglePerson(person.id)}
               aria-pressed={isActive}
               title={isActive ? `Ukryj rzeczy: ${person.name}` : `Pokaż rzeczy: ${person.name}`}
-              className={`relative px-4 py-2.5 rounded-2xl border text-sm transition-all flex items-center gap-2 cursor-pointer ${classes}`}
+              className={`relative px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl border text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer ${classes}`}
             >
-              <span className="text-xl">{person.icon}</span>
+              <span className="text-base sm:text-lg leading-none">{person.icon}</span>
               <span>{person.name}</span>
               {isDone && (
-                <span className="absolute -top-2 -right-1.5 w-6 h-6 bg-emerald-500 text-white text-xs font-black rounded-full flex items-center justify-center shadow-md bounce-in">
+                <span className="w-4 h-4 bg-emerald-500 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs bounce-in">
                   ✓
                 </span>
               )}
@@ -93,7 +93,7 @@ export function PersonTabs({
           );
         })}
 
-        <span className="w-px self-stretch bg-slate-300 mx-1" aria-hidden="true" />
+        <span className="w-px h-6 bg-slate-200 mx-0.5" aria-hidden="true" />
 
         <button
           type="button"
@@ -104,18 +104,18 @@ export function PersonTabs({
               ? 'Rzeczy wspólne są dołączone do widoku (kliknij, aby odłączyć)'
               : 'Kliknij, aby dołączyć rzeczy wspólne'
           }
-          className={`relative px-4 py-2.5 rounded-2xl border text-sm transition-all flex items-center gap-2 cursor-pointer ${
+          className={`relative px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl border text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer ${
             onlySharedActive
-              ? 'bg-slate-800 text-white border-slate-800 ring-2 ring-indigo-500 scale-105 font-bold shadow-md'
+              ? 'bg-slate-800 text-white border-slate-800 ring-2 ring-indigo-500 font-bold shadow-xs'
               : includeShared
-                ? 'bg-indigo-50 text-indigo-900 border-indigo-300 ring-2 ring-indigo-400 font-bold shadow-sm'
+                ? 'bg-indigo-50 text-indigo-900 border-indigo-300 ring-2 ring-indigo-400 font-bold'
                 : 'bg-white text-slate-400 border-dashed border-slate-300 hover:border-slate-400 hover:text-slate-600 font-medium'
           }`}
         >
-          <span className="text-xl">{sharedPerson.icon}</span>
+          <span className="text-base sm:text-lg leading-none">{sharedPerson.icon}</span>
           <span>{sharedPerson.name}</span>
           <span
-            className={`text-xs px-2 py-0.5 rounded-full font-bold transition flex items-center gap-1 ${
+            className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold transition ${
               onlySharedActive
                 ? 'bg-indigo-500 text-white'
                 : includeShared
@@ -123,15 +123,15 @@ export function PersonTabs({
                   : 'bg-slate-100 text-slate-400'
             }`}
           >
-            {onlySharedActive ? 'Tylko wspólne' : includeShared ? '✓ dołączone' : '+ dodaj'}
+            {onlySharedActive ? 'tylko' : includeShared ? '✓' : '+'}
           </span>
           {isSharedDone && (
-            <span className="absolute -top-2 -right-1.5 w-6 h-6 bg-emerald-500 text-white text-xs font-black rounded-full flex items-center justify-center shadow-md bounce-in">
+            <span className="w-4 h-4 bg-emerald-500 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs bounce-in">
               ✓
             </span>
           )}
         </button>
       </div>
-    </section>
+    </div>
   );
 }

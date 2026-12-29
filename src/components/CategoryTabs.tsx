@@ -15,34 +15,35 @@ export function CategoryTabs({
   onToggleCategory,
 }: CategoryTabsProps) {
   return (
-    <section className="mb-6 no-print">
-      <div className="flex items-center justify-between mb-2 px-1">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Wybierz dokąd idziecie:
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          Dokąd idziecie:
         </h2>
         <span className="text-[11px] text-slate-400 hidden sm:inline">
-          💡 Możesz wybrać kilka opcji naraz (multiselect)
+          Możesz wybrać kilka kategorii naraz
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {categories.map((cat) => {
           const isActive = selectedIds.includes(cat.id);
           const isDone = doneIds.has(cat.id);
           const classes = isActive
-            ? `${cat.color} ring-2 ring-indigo-500 scale-105 font-bold shadow-md`
+            ? `${cat.color} ring-2 ring-indigo-500 font-bold shadow-xs`
             : isDone
               ? 'bg-emerald-100 text-emerald-800 border-emerald-400 font-bold'
-              : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200 font-medium';
+              : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border-slate-200 font-medium';
           return (
             <button
               key={cat.id}
+              type="button"
               onClick={() => onToggleCategory(cat.id)}
-              className={`relative px-4 py-2.5 rounded-2xl border text-sm transition-all flex items-center gap-2 cursor-pointer ${classes}`}
+              className={`relative px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl border text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer ${classes}`}
             >
-              <span className="text-xl">{cat.icon}</span>
+              <span className="text-base sm:text-lg leading-none">{cat.icon}</span>
               <span>{cat.name}</span>
               {isDone && (
-                <span className="absolute -top-2 -right-1.5 w-6 h-6 bg-emerald-500 text-white text-xs font-black rounded-full flex items-center justify-center shadow-md bounce-in">
+                <span className="w-4 h-4 bg-emerald-500 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs bounce-in">
                   ✓
                 </span>
               )}
@@ -50,6 +51,6 @@ export function CategoryTabs({
           );
         })}
       </div>
-    </section>
+    </div>
   );
 }

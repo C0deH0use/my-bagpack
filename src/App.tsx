@@ -38,6 +38,7 @@ import { TripsModal } from './components/TripsModal';
 import { ActiveTripCard } from './components/ActiveTripCard';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ConfettiCanvas, type ConfettiHandle } from './components/ConfettiCanvas';
+import { IconPlus } from './components/icons';
 
 const ACTIVE_TRIP_KEY = 'mpc_active_trip_id';
 
@@ -577,7 +578,7 @@ export default function App() {
     : null;
 
   return (
-    <div className="min-h-screen text-slate-800 pb-12">
+    <div className="min-h-screen text-slate-800 pb-24 sm:pb-12">
       <ConfettiCanvas ref={confettiRef} />
 
       {celebration && (
@@ -638,46 +639,36 @@ export default function App() {
           onDeleteCloud={list.deleteCloud}
         />
       ) : (
-        <main className="max-w-6xl mx-auto px-4 mt-6">
-          <CategoryTabs
-            categories={CATEGORIES}
-            selectedIds={selectedCategoryIds}
-            doneIds={doneIds}
-            onToggleCategory={handleToggleCategory}
-          />
-
-          {!inTripPackingMode && (
-            <PersonTabs
-              persons={list.persons}
-              selectedPersonIds={selectedPersonIds}
-              includeShared={includeShared}
-              doneIds={personDoneIds}
-              onSelectAll={handleSelectAllPersons}
-              onTogglePerson={handleTogglePerson}
-              onToggleShared={handleToggleShared}
+        <main className="max-w-6xl mx-auto px-4 mt-5">
+          <section className="bg-white/90 backdrop-blur-xs rounded-3xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 mb-5 space-y-3.5 no-print">
+            <CategoryTabs
+              categories={CATEGORIES}
+              selectedIds={selectedCategoryIds}
+              doneIds={doneIds}
+              onToggleCategory={handleToggleCategory}
             />
-          )}
 
-          <section className="mb-4 no-print">
-            {activeTrip ? (
-              <ActiveTripCard
-                trip={activeTrip}
-                tripsCount={list.trips.length}
-                progress={activeTripProgress}
-                activePersonId={tripActivePersonId}
-                onFocusParticipant={setTripActivePersonId}
-                onUpdateFromCurrent={handleUpdateActiveTripFromCurrent}
-                onEdit={() => openTripsModal('edit', activeTrip.id)}
-                onOpenList={() => openTripsModal('list')}
-                onClear={() => handleClearActiveTrip()}
-              />
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            {!inTripPackingMode && (
+              <div className="pt-3 border-t border-slate-100">
+                <PersonTabs
+                  persons={list.persons}
+                  selectedPersonIds={selectedPersonIds}
+                  includeShared={includeShared}
+                  doneIds={personDoneIds}
+                  onSelectAll={handleSelectAllPersons}
+                  onTogglePerson={handleTogglePerson}
+                  onToggleShared={handleToggleShared}
+                />
+              </div>
+            )}
+
+            {!activeTrip && (
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-                    Szablony wyjazdów:
+                    Szablony:
                   </span>
-                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1 shadow-2xs">
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1">
                     <span>✓</span>
                     <span>Bez szablonu</span>
                   </span>
@@ -686,7 +677,7 @@ export default function App() {
                       key={trip.id}
                       type="button"
                       onClick={() => handleApplyTrip(trip.id)}
-                      className="px-2.5 py-1 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                      className="px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                     >
                       <span>{trip.icon}</span>
                       <span>{trip.name}</span>
@@ -706,14 +697,14 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => openTripsModal('snapshot')}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition cursor-pointer"
+                    className="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition cursor-pointer"
                   >
                     📸 Zapisz widok jako szablon
                   </button>
                   <button
                     type="button"
                     onClick={() => openTripsModal('list')}
-                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition cursor-pointer"
+                    className="px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
                   >
                     🗺️ Zarządzaj ({list.trips.length})
                   </button>
@@ -722,6 +713,22 @@ export default function App() {
             )}
           </section>
 
+          {activeTrip && (
+            <section className="mb-5 no-print">
+              <ActiveTripCard
+                trip={activeTrip}
+                tripsCount={list.trips.length}
+                progress={activeTripProgress}
+                activePersonId={tripActivePersonId}
+                onFocusParticipant={setTripActivePersonId}
+                onUpdateFromCurrent={handleUpdateActiveTripFromCurrent}
+                onEdit={() => openTripsModal('edit', activeTrip.id)}
+                onOpenList={() => openTripsModal('list')}
+                onClear={() => handleClearActiveTrip()}
+              />
+            </section>
+          )}
+
           <ProgressCard
             categories={selectedCategories}
             person={currentPerson}
@@ -729,7 +736,6 @@ export default function App() {
             packedCount={totalContextPacked}
             totalCount={activePackingCards.length}
             skippedCount={totalContextSkipped}
-            onResetCategory={handleReset}
           />
 
           <div className="hidden print:block mb-6 text-center border-b pb-4">
@@ -754,7 +760,6 @@ export default function App() {
             onSearchChange={setSearchQuery}
             hasActiveFilters={hasActiveFilters}
             onResetFilters={handleResetFilters}
-            onResetCategory={handleReset}
           />
 
           {viewTotalCount === 0 ? (
@@ -892,6 +897,20 @@ export default function App() {
         onOpenSettings={() => setSettingsOpen(true)}
         onRestore={handleRestore}
       />
+
+      {!settingsOpen && (
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsOpen(false);
+            openAddModal();
+          }}
+          className="sm:hidden fixed bottom-5 right-4 z-30 px-4 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-bold shadow-xl flex items-center gap-2 cursor-pointer no-print"
+        >
+          <IconPlus className="w-4 h-4" />
+          <span>Dodaj rzecz</span>
+        </button>
+      )}
 
       {toast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 bg-slate-900/90 text-white text-sm font-bold rounded-2xl shadow-xl backdrop-blur-sm no-print bounce-in max-w-[92vw] text-center">

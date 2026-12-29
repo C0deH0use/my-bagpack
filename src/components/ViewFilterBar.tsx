@@ -1,5 +1,3 @@
-import { IconReset } from './icons';
-
 export type StatusFilter = 'all' | 'unpacked' | 'packed' | 'skipped';
 
 export type SortOption =
@@ -35,8 +33,6 @@ interface ViewFilterBarProps {
   hasActiveFilters: boolean;
   /** Resetowanie filtrów i sortowania do stanu domyślnego */
   onResetFilters: () => void;
-  /** Opcjonalne odznaczenie wszystkich spakowanych w bieżącej kategorii */
-  onResetCategory?: () => void;
 }
 
 export function ViewFilterBar({
@@ -52,7 +48,6 @@ export function ViewFilterBar({
   onSearchChange,
   hasActiveFilters,
   onResetFilters,
-  onResetCategory,
 }: ViewFilterBarProps) {
   const handleToggleNameSort = () => {
     if (sortBy === 'name-asc') {
@@ -161,20 +156,6 @@ export function ViewFilterBar({
               </span>
             </button>
           )}
-
-          {/* Szybki przycisk wyczyszczenia listy od zera */}
-          {(packedCount > 0 || skippedCount > 0) &&
-            onResetCategory &&
-            (statusFilter === 'packed' || statusFilter === 'skipped') && (
-              <button
-                onClick={onResetCategory}
-                title="Zacznij od nowa: odznacz spakowane i przywróć pominięte"
-                className="px-2.5 py-1.5 rounded-xl text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 ml-1 cursor-pointer"
-              >
-                <IconReset className="w-3.5 h-3.5 text-amber-600" />
-                <span>Zacznij od nowa</span>
-              </button>
-            )}
         </div>
 
         {/* Grupa 2: Wyszukiwarka + Sortowanie */}
