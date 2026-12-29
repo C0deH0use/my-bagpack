@@ -18,7 +18,7 @@ jobs:
     # (obsługuje również prywatnych członków organizacji oraz zmienną ALLOWED_ITEM_SUBMITTERS).
     if: |
       github.event.issue.pull_request == null &&
-      startsWith(github.event.issue.title, '[custom-items]') &&
+      (startsWith(github.event.issue.title, '[custom-items]') || startsWith(github.event.issue.title, '[items]')) &&
       (
         github.event_name == 'issues' ||
         (
@@ -264,7 +264,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A src/data/customItems.json
+          git add -A src/data/items.json
           if [ -d public/items ]; then
             git add -A public/items
           fi

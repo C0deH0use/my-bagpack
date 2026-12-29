@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchCloudHistory, type GistRevision } from '../lib/gist';
+import { fetchCloudHistory, type GistRevision } from '../infra/gistClient';
 import { IconClose } from './icons';
 
 interface HistoryModalProps {

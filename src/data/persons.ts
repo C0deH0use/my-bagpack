@@ -1,43 +1,55 @@
-import type { Person } from '../types';
+import type { Person } from '../domain/entities';
+import {
+  ALL_PERSONS_ID,
+  ALL_PERSONS_VIEW,
+  PERSON_COLOR_PRESETS,
+  SHARED_PERSON_ID,
+} from '../domain/services/personService';
 
-/**
- * "Wszyscy" — to NIE jest osoba, tylko widok sumaryczny: rzeczy
- * każdej osoby naraz. Wyświetlany osobno, przed osobami.
- */
-export const ALL_PERSONS_ID = 'wszyscy';
+export { ALL_PERSONS_ID, ALL_PERSONS_VIEW, SHARED_PERSON_ID };
 
-export const ALL_PERSONS: Person = {
-  id: ALL_PERSONS_ID,
-  name: 'Wszyscy',
-  icon: '👥',
-  color: 'bg-slate-700 text-white border-slate-700',
-};
-
-export const SHARED_PERSON_ID = 'wspolne';
-
-export const SHARED_PERSON: Person = {
+export const DEFAULT_SHARED_PERSON: Person = {
   id: SHARED_PERSON_ID,
   name: 'Wspólne',
   icon: '🧳',
-  color: 'bg-slate-100 text-slate-700 border-slate-300',
+  color: PERSON_COLOR_PRESETS[7].color,
+  isShared: true,
 };
 
 /**
- * Członkowie rodziny pakujący się samodzielnie.
+ * Startowy zestaw profili osób używany wyłącznie przy pierwszym uruchomieniu
+ * (albo po resecie do ustawień fabrycznych). Właściwa lista osób żyje w
+ * konfiguracji użytkownika w localStorage / GitHub Gist.
  */
-export const FAMILY_MEMBERS: Person[] = [
-  { id: 'marek', name: 'Marek', icon: '👨', color: 'bg-indigo-100 text-indigo-800 border-indigo-300', svgFilter: 'hue-rotate(210deg) saturate(1.05)' },
-  { id: 'aga', name: 'Aga', icon: '👩', color: 'bg-rose-100 text-rose-800 border-rose-300', svgFilter: 'hue-rotate(300deg) saturate(1.05)' },
-  { id: 'ania', name: 'Ania', icon: '👧', color: 'bg-amber-100 text-amber-800 border-amber-300', svgFilter: 'hue-rotate(40deg) saturate(1.05)' },
-  { id: 'tymek', name: 'Tymek', icon: '👶', color: 'bg-cyan-100 text-cyan-800 border-cyan-300', svgFilter: 'hue-rotate(140deg) saturate(1.05)' },
+export const DEFAULT_FAMILY_MEMBERS: Person[] = [
+  {
+    id: 'marek',
+    name: 'Marek',
+    icon: '👨',
+    color: PERSON_COLOR_PRESETS[0].color,
+    svgFilter: PERSON_COLOR_PRESETS[0].svgFilter,
+  },
+  {
+    id: 'aga',
+    name: 'Aga',
+    icon: '👩',
+    color: PERSON_COLOR_PRESETS[1].color,
+    svgFilter: PERSON_COLOR_PRESETS[1].svgFilter,
+  },
+  {
+    id: 'ania',
+    name: 'Ania',
+    icon: '👧',
+    color: PERSON_COLOR_PRESETS[2].color,
+    svgFilter: PERSON_COLOR_PRESETS[2].svgFilter,
+  },
+  {
+    id: 'tymek',
+    name: 'Tymek',
+    icon: '👶',
+    color: PERSON_COLOR_PRESETS[3].color,
+    svgFilter: PERSON_COLOR_PRESETS[3].svgFilter,
+  },
 ];
 
-/**
- * Pełna lista osób (z "Wspólne" na początku dla kompatybilności wstecznej).
- */
-export const PERSONS: Person[] = [SHARED_PERSON, ...FAMILY_MEMBERS];
-
-/** Zwraca osobę po id; nieznane id → "Wspólne" (bezpieczny fallback) */
-export function personById(id: string): Person {
-  return PERSONS.find((p) => p.id === id) ?? PERSONS[0];
-}
+export const DEFAULT_PERSONS: Person[] = [DEFAULT_SHARED_PERSON, ...DEFAULT_FAMILY_MEMBERS];

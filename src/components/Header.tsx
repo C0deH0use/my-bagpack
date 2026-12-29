@@ -11,6 +11,7 @@ const SYNC_META: Record<SyncStatus, { dot: string; label: string; pulse: boolean
 
 interface HeaderProps {
   syncStatus: SyncStatus;
+  settingsOpen?: boolean;
   tripsCount?: number;
   onOpenSettings: () => void;
   onOpenTrips: () => void;
@@ -21,6 +22,7 @@ interface HeaderProps {
 
 export function Header({
   syncStatus,
+  settingsOpen = false,
   tripsCount = 0,
   onOpenSettings,
   onOpenTrips,
@@ -43,19 +45,34 @@ export function Header({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onOpenSettings}
-            title="Panel admina — pamięć, chmura i własne rzeczy"
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition flex items-center gap-2 cursor-pointer"
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            title={`Status zapisu w chmurze: ${sync.label}`}
+            className="px-2.5 py-2 bg-slate-50 border border-slate-200/80 text-slate-500 text-xs font-medium rounded-xl flex items-center gap-1.5"
           >
             <span className={`sync-dot ${sync.dot} ${sync.pulse ? 'sync-pulse' : ''}`} />
-            <span>{sync.label}</span>
+            <span className="hidden md:inline">{sync.label}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-pressed={settingsOpen}
+            title="Panel admina — osoby, wszystkie elementy, chmura i kopia zapasowa"
+            className={`px-3 py-2 text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+              settingsOpen
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
+          >
+            <span>🛠️</span>
+            <span className="sm:hidden">Admin</span>
+            <span className="hidden sm:inline">Panel admina</span>
           </button>
           <button
+            type="button"
             onClick={onOpenTrips}
             title="Szablony i plany wyjazdów"
-            className="px-3 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5"
+            className="px-3 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
           >
             <IconTrip className="w-4 h-4" />
             <span className="hidden sm:inline">Wyjazdy</span>
@@ -66,30 +83,34 @@ export function Header({
             )}
           </button>
           <button
+            type="button"
             onClick={onOpenHistory}
-            className="px-3 py-2 bg-violet-50 text-violet-700 hover:bg-violet-100 border border-violet-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5"
+            className="px-3 py-2 bg-violet-50 text-violet-700 hover:bg-violet-100 border border-violet-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
           >
             <IconHistory className="w-4 h-4" />
             <span className="hidden sm:inline">Historia</span>
           </button>
           <button
+            type="button"
             onClick={onReset}
             title="Zacznij od zera: odznacz spakowane i przywróć pominięte rzeczy"
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition flex items-center gap-1.5"
+            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
           >
             <IconReset className="w-4 h-4 text-slate-500" />
             <span className="hidden sm:inline">Zacznij od nowa</span>
           </button>
           <button
+            type="button"
             onClick={onAdd}
-            className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition flex items-center gap-1.5 shadow-sm"
+            className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             <IconPlus className="w-4 h-4" />
             <span className="hidden sm:inline">Dodaj rzecz</span>
           </button>
           <button
+            type="button"
             onClick={() => window.print()}
-            className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5"
+            className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
           >
             <IconPrint className="w-4 h-4" />
             <span className="hidden sm:inline">Drukuj</span>

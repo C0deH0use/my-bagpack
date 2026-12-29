@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Category, PackingItem, Person } from './types';
+import type {
+  CatalogItem,
+  Category,
+  GraphicVariant,
+  PackingCardEntry,
+  Person,
+} from './domain/entities';
 import { CATEGORIES } from './data/categories';
-import { REPO_CUSTOM_ITEM_IDS } from './data/defaultItems';
-import { ALL_PERSONS_ID, FAMILY_MEMBERS, PERSONS, SHARED_PERSON, SHARED_PERSON_ID, personById } from './data/persons';
-import { usePackingList, type ItemFormValues } from './hooks/usePackingList';
-import { normalizeItems } from './lib/items';
+import { REPO_ALL_ITEM_IDS } from './data/defaultItems';
+import * as assignmentService from './domain/services/assignmentService';
+import {
+  ALL_PERSONS_ID,
+  findPersonById,
+  getFamilyMembers,
+  getSharedPerson,
+  SHARED_PERSON_ID,
+} from './domain/services/personService';
+import { formatTripPersonsLabel, snapshotViewToTripData } from './domain/services/tripService';
 import {
   buildCreateItemsIssueExport,
   buildUpdateItemsIssueExport,
-} from './lib/githubRepo';
+} from './infra/githubIssueExport';
+import { usePackingList } from './hooks/usePackingList';
 import { playSound } from './lib/sounds';
 import { Header } from './components/Header';
 import { CategoryTabs } from './components/CategoryTabs';
@@ -25,27 +38,34 @@ import { TripsModal } from './components/TripsModal';
 import { ActiveTripCard } from './components/ActiveTripCard';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ConfettiCanvas, type ConfettiHandle } from './components/ConfettiCanvas';
-import {
-  ALL_FAMILY_MEMBER_IDS,
-  formatTripPersonsLabel,
-  isItemInPersonScope,
-  snapshotViewToTripData,
-} from './lib/trips';
 
 const ACTIVE_TRIP_KEY = 'mpc_active_trip_id';
 
+function normalizeForSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l');
+}
+
 export default function App() {
+  const list = usePackingList();
+
+  const familyMembers = useMemo(() => getFamilyMembers(list.persons), [list.persons]);
+  const sharedPerson = useMemo(() => getSharedPerson(list.persons), [list.persons]);
+  const allFamilyIds = useMemo(() => familyMembers.map((m) => m.id), [familyMembers]);
+
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(['wyjazd']);
-  const [isCatalog, setIsCatalog] = useState(false);
-  /** aktywny uczestnik w trybie aktywnego wyjazdu (zawsze jedna osoba) */
-  const [tripActivePersonId, setTripActivePersonId] = useState<string>(FAMILY_MEMBERS[0].id);
-  /** multiselect osób w trybie bez szablonu i w katalogu */
-  const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>(ALL_FAMILY_MEMBER_IDS);
+  const [tripActivePersonId, setTripActivePersonId] = useState<string>(
+    () => allFamilyIds[0] ?? sharedPerson.id,
+  );
+  const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>(() => allFamilyIds);
   const [includeShared, setIncludeShared] = useState(true);
+
   const [itemModalOpen, setItemModalOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<PackingItem | null>(null);
+  const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [catalogFilter, setCatalogFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,21 +82,42 @@ export default function App() {
     }
   });
   const [toast, setToast] = useState<string | null>(null);
-  const [previewItem, setPreviewItem] = useState<PackingItem | null>(null);
-  const [celebration, setCelebration] = useState<{ categories: Category[]; persons: Person[] } | null>(null);
+  const [previewState, setPreviewState] = useState<{
+    item: CatalogItem;
+    person: Person | null;
+    variant: GraphicVariant | null;
+  } | null>(null);
+  const [celebration, setCelebration] = useState<{
+    categories: Category[];
+    persons: Person[];
+  } | null>(null);
+
   const confettiRef = useRef<ConfettiHandle>(null);
   const urlTripHandledRef = useRef(false);
+  const prevFamilyIdsRef = useRef<string[]>(allFamilyIds);
 
-  const list = usePackingList();
+  // Gdy użytkownik doda/usunie osobę w konfiguracji, dopasowujemy wybór filtrów
+  useEffect(() => {
+    const prevSet = new Set(prevFamilyIdsRef.current);
+    const addedIds = allFamilyIds.filter((id) => !prevSet.has(id));
+    prevFamilyIdsRef.current = allFamilyIds;
+
+    setSelectedPersonIds((prev) => {
+      const valid = prev.filter((id) => allFamilyIds.includes(id));
+      const merged = [...valid, ...addedIds];
+      if (merged.length === 0 && !includeShared && allFamilyIds.length > 0) {
+        return [...allFamilyIds];
+      }
+      return merged;
+    });
+  }, [allFamilyIds, includeShared]);
 
   const activeTrip = useMemo(
     () => (activeTripId ? list.trips.find((t) => t.id === activeTripId) ?? null : null),
     [activeTripId, list.trips],
   );
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-  };
+  const showToast = (msg: string) => setToast(msg);
 
   useEffect(() => {
     if (!toast) return;
@@ -99,272 +140,178 @@ export default function App() {
     [selectedCategoryIds],
   );
 
-  /** Czy aktualnie obowiązuje tryb pojedynczej osoby w ramach aktywnego wyjazdu */
-  const inTripPackingMode = Boolean(activeTrip) && !isCatalog;
+  const inTripPackingMode = Boolean(activeTrip);
 
-  /** Uczestnicy aktywnego wyjazdu (kolejność: rodzina + Wspólne) */
   const activeTripPeople = useMemo<Person[]>(() => {
     if (!activeTrip) return [];
     return [
-      ...FAMILY_MEMBERS.filter((m) => activeTrip.personIds.includes(m.id)),
-      ...(activeTrip.includeShared ? [SHARED_PERSON] : []),
+      ...familyMembers.filter((m) => activeTrip.personIds.includes(m.id)),
+      ...(activeTrip.includeShared ? [sharedPerson] : []),
     ];
-  }, [activeTrip]);
+  }, [activeTrip, familyMembers, sharedPerson]);
 
-  // Jeśli po edycji wyjazdu dotychczasowa osoba została usunięta, przełączamy na pierwszego pozostałego uczestnika
   useEffect(() => {
     if (!activeTrip || activeTripPeople.length === 0) return;
     if (activeTripPeople.some((p) => p.id === tripActivePersonId)) return;
     setTripActivePersonId(activeTripPeople[0].id);
   }, [activeTrip, activeTripPeople, tripActivePersonId]);
 
-  /** Lista aktualnie aktywnych osób (do nagłówków, postępu i filtrów) */
   const activePersons = useMemo(() => {
     if (inTripPackingMode) {
-      return [personById(tripActivePersonId)];
+      return [findPersonById(list.persons, tripActivePersonId)];
     }
-    if (selectedPersonIds.length === FAMILY_MEMBERS.length && includeShared) return [];
-    const result: Person[] = FAMILY_MEMBERS.filter((p) => selectedPersonIds.includes(p.id));
-    if (includeShared) result.push(SHARED_PERSON);
+    if (selectedPersonIds.length === familyMembers.length && includeShared) return [];
+    const result: Person[] = familyMembers.filter((p) => selectedPersonIds.includes(p.id));
+    if (includeShared) result.push(sharedPerson);
     return result;
-  }, [inTripPackingMode, tripActivePersonId, selectedPersonIds, includeShared]);
+  }, [inTripPackingMode, list.persons, tripActivePersonId, selectedPersonIds, familyMembers, includeShared, sharedPerson]);
 
-  /** Pojedyncza wybrana osoba (do domyślnego właściciela nowej rzeczy itp.) */
   const currentPerson = inTripPackingMode
-    ? personById(tripActivePersonId)
-    : selectedPersonIds.length === 1
-      ? personById(selectedPersonIds[0])
+    ? findPersonById(list.persons, tripActivePersonId)
+    : selectedPersonIds.length === 1 && !includeShared
+      ? findPersonById(list.persons, selectedPersonIds[0])
       : null;
 
-  /** Wartości przekazywane do tworzenia nowego szablonu z bieżącego widoku */
   const currentSnapshotPersonIds = inTripPackingMode
-    ? tripActivePersonId === SHARED_PERSON_ID
+    ? tripActivePersonId === sharedPerson.id
       ? []
       : [tripActivePersonId]
     : selectedPersonIds;
 
   const currentSnapshotIncludeShared = inTripPackingMode
-    ? tripActivePersonId === SHARED_PERSON_ID
+    ? tripActivePersonId === sharedPerson.id
     : includeShared;
 
-  /** Mini-statystyki postępu dla każdego uczestnika aktywnej wycieczki */
   const activeTripProgress = useMemo(() => {
     if (!activeTrip) return [];
-    const targetCatIds = isCatalog ? null : selectedCategoryIds;
-    const people: Person[] = [
-      ...FAMILY_MEMBERS.filter((p) => activeTrip.personIds.includes(p.id)),
-      ...(activeTrip.includeShared ? [SHARED_PERSON] : []),
-    ];
-
-    return people.map((person) => {
-      const relevant = list.items.filter((item) => {
-        if (item.personId !== person.id) return false;
-        const cats = targetCatIds
-          ? targetCatIds.filter((c) => item.categoryIds.includes(c))
-          : item.categoryIds;
-        if (cats.length === 0) return false;
-        const skippedIn = item.skippedIn ?? [];
-        return cats.some((c) => !skippedIn.includes(c));
+    return activeTripPeople.map((person) => {
+      const cards = assignmentService.buildPackingCards({
+        items: list.items,
+        assignments: list.assignments,
+        persons: list.persons,
+        selectedCategoryIds,
+        selectedPersonIds: [person.id],
+        includeShared: person.id === sharedPerson.id,
+        singlePersonId: person.id,
       });
-      const packed = relevant.filter((item) => {
-        const cats = targetCatIds
-          ? targetCatIds.filter((c) => item.categoryIds.includes(c))
-          : item.categoryIds;
-        const skippedIn = item.skippedIn ?? [];
-        const nonSkipped = cats.filter((c) => !skippedIn.includes(c));
-        return nonSkipped.length > 0 && nonSkipped.every((c) => item.packedIn.includes(c));
-      }).length;
+      const active = cards.filter((c) => !c.isSkipped);
+      const packed = active.filter((c) => c.isPacked).length;
       return {
         person,
         packed,
-        total: relevant.length,
-        isDone: relevant.length > 0 && packed === relevant.length,
+        total: active.length,
+        isDone: active.length > 0 && packed === active.length,
       };
     });
-  }, [activeTrip, list.items, selectedCategoryIds, isCatalog]);
+  }, [activeTrip, activeTripPeople, selectedCategoryIds, list.items, list.assignments, list.persons, sharedPerson.id]);
 
-  const activeCatIdsForItem = (item: PackingItem) =>
-    selectedCategoryIds.filter((c) => item.categoryIds.includes(c));
+  /* ---------- karty widoku pakowania ---------- */
 
-  const byContext = (items: PackingItem[]) => {
-    const result = isCatalog
-      ? items
-      : items.filter((i) => i.categoryIds.some((c) => selectedCategoryIds.includes(c)));
-    if (inTripPackingMode) {
-      return result.filter((i) => i.personId === tripActivePersonId);
-    }
-    return result.filter((i) => isItemInPersonScope(i, selectedPersonIds, includeShared));
-  };
+  const packingCards = useMemo<PackingCardEntry[]>(() => {
+    return assignmentService.buildPackingCards({
+      items: list.items,
+      assignments: list.assignments,
+      persons: list.persons,
+      selectedCategoryIds,
+      selectedPersonIds,
+      includeShared,
+      singlePersonId: inTripPackingMode ? tripActivePersonId : null,
+    });
+  }, [
+    list.items,
+    list.assignments,
+    list.persons,
+    selectedCategoryIds,
+    selectedPersonIds,
+    includeShared,
+    inTripPackingMode,
+    tripActivePersonId,
+  ]);
 
-  // Rzeczy w bieżącym kontekście (wybrane kategorie + osoba)
-  const contextItems = byContext(list.items);
+  const activePackingCards = useMemo(
+    () => packingCards.filter((c) => !c.isSkipped),
+    [packingCards],
+  );
+  const totalContextSkipped = packingCards.length - activePackingCards.length;
+  const totalContextPacked = activePackingCards.filter((c) => c.isPacked).length;
 
-  // Funkcja sprawdzająca czy rzecz jest tymczasowo pominięta w bieżącym widoku
-  const isItemSkipped = (item: PackingItem) => {
-    if (isCatalog) return false;
-    const activeCats = activeCatIdsForItem(item);
-    if (activeCats.length === 0) return false;
-    const skippedIn = item.skippedIn ?? [];
-    return activeCats.every((c) => skippedIn.includes(c));
-  };
-
-  // Funkcja sprawdzająca czy rzecz jest spakowana w bieżącym widoku (z wyłączeniem kategorii pominiętych)
-  const isItemPacked = (item: PackingItem) => {
-    if (!isCatalog) {
-      const activeCats = activeCatIdsForItem(item);
-      const skippedIn = item.skippedIn ?? [];
-      const activeNonSkipped = activeCats.filter((c) => !skippedIn.includes(c));
-      return activeNonSkipped.length > 0 && activeNonSkipped.every((c) => item.packedIn.includes(c));
-    }
-    if (catalogFilter) {
-      return item.packedIn.includes(catalogFilter);
-    }
-    return item.categoryIds.length > 0 && item.categoryIds.every((c) => item.packedIn.includes(c));
-  };
-
-  const activeContextItems = isCatalog
-    ? contextItems
-    : contextItems.filter((i) => !isItemSkipped(i));
-
-  const totalContextSkipped = isCatalog
-    ? 0
-    : contextItems.length - activeContextItems.length;
-
-  // Całkowita liczba spakowanych rzeczy w kontekście (do karty postępu)
-  const totalContextPacked = isCatalog
-    ? 0
-    : activeContextItems.filter(isItemPacked).length;
-
-  // Baza rzeczy widocznych w bieżącym widoku (przed filtrem statusu i wyszukiwania)
-  const baseViewItems = isCatalog && catalogFilter
-    ? contextItems.filter((i) => i.categoryIds.includes(catalogFilter))
-    : contextItems;
-
-  // Liczniki do paska filtrów (pominięte nie liczą się jako "Do spakowania" ani "Spakowane")
-  const viewTotalCount = baseViewItems.length;
-  const viewSkippedCount = isCatalog ? 0 : baseViewItems.filter(isItemSkipped).length;
-  const viewPackedCount = baseViewItems.filter((i) => !isItemSkipped(i) && isItemPacked(i)).length;
+  const viewTotalCount = packingCards.length;
+  const viewSkippedCount = totalContextSkipped;
+  const viewPackedCount = totalContextPacked;
   const viewUnpackedCount = viewTotalCount - viewPackedCount - viewSkippedCount;
 
-  // Filtrowanie i sortowanie listy rzeczy
-  let displayedItems = baseViewItems;
-
-  if (statusFilter === 'unpacked') {
-    displayedItems = displayedItems.filter((i) => !isItemSkipped(i) && !isItemPacked(i));
-  } else if (statusFilter === 'packed') {
-    displayedItems = displayedItems.filter((i) => !isItemSkipped(i) && isItemPacked(i));
-  } else if (statusFilter === 'skipped') {
-    displayedItems = displayedItems.filter(isItemSkipped);
-  }
-
-  if (searchQuery.trim()) {
-    const normalizeForSearch = (value: string) =>
-      value
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/ł/g, 'l');
-    const q = normalizeForSearch(searchQuery.trim());
-    displayedItems = displayedItems.filter((i) => normalizeForSearch(i.name).includes(q));
-  }
-
-  if (sortBy !== 'default') {
-    displayedItems = [...displayedItems].sort((a, b) => {
-      // w widoku pakowania pominięte zawsze schodzą na koniec listy
-      const aSkipped = isItemSkipped(a);
-      const bSkipped = isItemSkipped(b);
-      if (aSkipped !== bSkipped) return aSkipped ? 1 : -1;
-
-      if (sortBy === 'name-asc') {
-        return a.name.localeCompare(b.name, 'pl');
-      }
-      if (sortBy === 'name-desc') {
-        return b.name.localeCompare(a.name, 'pl');
-      }
-      if (sortBy === 'status-unpacked') {
-        const aPacked = isItemPacked(a);
-        const bPacked = isItemPacked(b);
-        if (aPacked !== bPacked) {
-          return aPacked ? 1 : -1;
+  const displayedPackingCards = useMemo(() => {
+    let result = packingCards;
+    if (statusFilter === 'unpacked') {
+      result = result.filter((c) => !c.isSkipped && !c.isPacked);
+    } else if (statusFilter === 'packed') {
+      result = result.filter((c) => !c.isSkipped && c.isPacked);
+    } else if (statusFilter === 'skipped') {
+      result = result.filter((c) => c.isSkipped);
+    }
+    if (searchQuery.trim()) {
+      const q = normalizeForSearch(searchQuery.trim());
+      result = result.filter((c) => normalizeForSearch(c.item.name).includes(q));
+    }
+    if (sortBy !== 'default') {
+      result = [...result].sort((a, b) => {
+        if (a.isSkipped !== b.isSkipped) return a.isSkipped ? 1 : -1;
+        if (sortBy === 'name-asc') return a.item.name.localeCompare(b.item.name, 'pl');
+        if (sortBy === 'name-desc') return b.item.name.localeCompare(a.item.name, 'pl');
+        if (sortBy === 'status-unpacked') {
+          if (a.isPacked !== b.isPacked) return a.isPacked ? 1 : -1;
+          return a.item.name.localeCompare(b.item.name, 'pl');
         }
-        return a.name.localeCompare(b.name, 'pl');
-      }
-      if (sortBy === 'status-packed') {
-        const aPacked = isItemPacked(a);
-        const bPacked = isItemPacked(b);
-        if (aPacked !== bPacked) {
-          return aPacked ? -1 : 1;
+        if (sortBy === 'status-packed') {
+          if (a.isPacked !== b.isPacked) return a.isPacked ? -1 : 1;
+          return a.item.name.localeCompare(b.item.name, 'pl');
         }
-        return a.name.localeCompare(b.name, 'pl');
-      }
-      return 0;
-    });
-  } else if (!isCatalog && viewSkippedCount > 0) {
-    displayedItems = [...displayedItems].sort((a, b) => {
-      const aSkipped = isItemSkipped(a);
-      const bSkipped = isItemSkipped(b);
-      return aSkipped === bSkipped ? 0 : aSkipped ? 1 : -1;
-    });
-  }
+        return 0;
+      });
+    } else if (viewSkippedCount > 0) {
+      result = [...result].sort((a, b) => (a.isSkipped === b.isSkipped ? 0 : a.isSkipped ? 1 : -1));
+    }
+    return result;
+  }, [packingCards, statusFilter, searchQuery, sortBy, viewSkippedCount]);
 
   const hasActiveFilters =
     statusFilter !== 'all' ||
     sortBy !== 'default' ||
-    searchQuery.trim() !== '' ||
-    (isCatalog && catalogFilter !== null);
+    searchQuery.trim() !== '';
 
   const handleResetFilters = () => {
     setStatusFilter('all');
     setSortBy('default');
     setSearchQuery('');
-    if (isCatalog) {
-      setCatalogFilter(null);
-    }
   };
 
-  /** kategorie w pełni spakowane (z pominięciem rzeczy czasowo wyłączonych) → zielona odznaka na zakładce */
   const doneIds = useMemo(
     () =>
       new Set(
         CATEGORIES.filter((cat) => {
-          const inCat = list.items.filter(
-            (i) => i.categoryIds.includes(cat.id) && !(i.skippedIn ?? []).includes(cat.id),
+          const active = list.assignments.filter(
+            (a) => a.categoryId === cat.id && !a.skipped,
           );
-          return inCat.length > 0 && inCat.every((i) => i.packedIn.includes(cat.id));
+          return active.length > 0 && active.every((a) => a.packed);
         }).map((c) => c.id),
       ),
-    [list.items],
+    [list.assignments],
   );
 
-  /** osoby, które spakowały CAŁĄ swoją część wybranych kategorii → odznaka na chipie osoby */
   const personDoneIds = useMemo(() => {
-    if (isCatalog) return new Set<string>();
+    const catSet = new Set(selectedCategoryIds);
     const done = new Set<string>();
-    for (const person of PERSONS) {
-      const inContext = list.items.filter((i) => {
-        if (i.personId !== person.id) return false;
-        const skippedIn = i.skippedIn ?? [];
-        return i.categoryIds.some(
-          (c) => selectedCategoryIds.includes(c) && !skippedIn.includes(c),
-        );
-      });
-      if (
-        inContext.length > 0 &&
-        inContext.every((i) => {
-          const skippedIn = i.skippedIn ?? [];
-          const activeCats = i.categoryIds.filter(
-            (c) => selectedCategoryIds.includes(c) && !skippedIn.includes(c),
-          );
-          return activeCats.length > 0 && activeCats.every((c) => i.packedIn.includes(c));
-        })
-      ) {
+    for (const person of list.persons) {
+      const relevant = list.assignments.filter(
+        (a) => a.personId === person.id && catSet.has(a.categoryId) && !a.skipped,
+      );
+      if (relevant.length > 0 && relevant.every((a) => a.packed)) {
         done.add(person.id);
       }
     }
     return done;
-  }, [list.items, selectedCategoryIds, isCatalog]);
+  }, [list.persons, list.assignments, selectedCategoryIds]);
 
-  // wielkie "SPAKOWANE!" samo się chowa po chwili
   useEffect(() => {
     if (!celebration) return;
     const timer = setTimeout(() => setCelebration(null), 2800);
@@ -372,96 +319,56 @@ export default function App() {
   }, [celebration]);
 
   const handleToggleCategory = (id: string) => {
-    if (isCatalog) {
-      setIsCatalog(false);
-      setSelectedCategoryIds([id]);
-      return;
-    }
     setSelectedCategoryIds((prev) => {
-      if (prev.includes(id)) {
-        return prev.length > 1 ? prev.filter((c) => c !== id) : prev;
-      }
+      if (prev.includes(id)) return prev.length > 1 ? prev.filter((c) => c !== id) : prev;
       return [...prev, id];
     });
   };
 
-  const handleSelectCatalog = () => {
-    setIsCatalog((prev) => {
-      if (!prev && statusFilter === 'skipped') {
-        setStatusFilter('all');
-      }
-      return !prev;
+  const handleTogglePacked = (itemId: string, personId: string, catIds: string[]) => {
+    if (catIds.length === 0) return;
+    const nextAssignments = list.togglePacked(itemId, personId, catIds);
+    const catSet = new Set(catIds);
+    const isNowPacked = nextAssignments
+      .filter((a) => a.itemId === itemId && a.personId === personId && catSet.has(a.categoryId))
+      .every((a) => a.packed);
+
+    playSound(isNowPacked ? 'check' : 'uncheck');
+
+    const nextCards = assignmentService.buildPackingCards({
+      items: list.items,
+      assignments: nextAssignments,
+      persons: list.persons,
+      selectedCategoryIds,
+      selectedPersonIds,
+      includeShared,
+      singlePersonId: inTripPackingMode ? tripActivePersonId : null,
     });
-  };
-
-  const handleToggle = (id: string) => {
-    if (isCatalog) return; // w katalogu nie pakujemy, tylko oglądamy
-    const existing = list.items.find((i) => i.id === id);
-    if (!existing) return;
-    const targetCatIds = activeCatIdsForItem(existing);
-    if (targetCatIds.length === 0) return;
-
-    const next = list.togglePacked(id, targetCatIds);
-    const item = next.find((i) => i.id === id);
-    if (!item) return;
-
-    const isPacked = targetCatIds.every((c) => item.packedIn.includes(c));
-    playSound(isPacked ? 'check' : 'uncheck');
-
-    const relevant = byContext(next).filter((i) => {
-      const skippedIn = i.skippedIn ?? [];
-      return activeCatIdsForItem(i).some((c) => !skippedIn.includes(c));
-    });
-    const allPacked =
-      relevant.length > 0 &&
-      relevant.every((i) => {
-        const skippedIn = i.skippedIn ?? [];
-        const cats = activeCatIdsForItem(i).filter((c) => !skippedIn.includes(c));
-        return cats.length > 0 && cats.every((c) => i.packedIn.includes(c));
-      });
-    if (isPacked && allPacked) {
+    const relevant = nextCards.filter((c) => !c.isSkipped);
+    const allPacked = relevant.length > 0 && relevant.every((c) => c.isPacked);
+    if (isNowPacked && allPacked) {
       playSound('complete');
       confettiRef.current?.fire();
       setCelebration({ categories: selectedCategories, persons: activePersons });
     }
   };
 
-  const handleToggleSkip = (id: string) => {
-    if (isCatalog) return;
-    const existing = list.items.find((i) => i.id === id);
-    if (!existing) return;
-    const targetCatIds = activeCatIdsForItem(existing);
-    if (targetCatIds.length === 0) return;
-    list.toggleSkipped(id, targetCatIds);
+  const handleToggleSkip = (itemId: string, personId: string, catIds: string[]) => {
+    if (catIds.length === 0) return;
+    list.toggleSkipped(itemId, personId, catIds);
     playSound('uncheck');
   };
 
-  const handleChangeQuantity = (id: string, delta: number) => {
-    if (isCatalog) return;
-    const existing = list.items.find((i) => i.id === id);
-    if (!existing) return;
-    const targetCatIds = activeCatIdsForItem(existing);
-    if (targetCatIds.length === 0) return;
-    list.changeQuantity(id, targetCatIds, delta);
+  const handleChangeQuantity = (itemId: string, personId: string, catIds: string[], delta: number) => {
+    if (catIds.length === 0) return;
+    list.changeQuantity(itemId, personId, catIds, delta);
   };
 
   const handleReset = () => {
     const resetTargets =
-      activePersons.length > 0 ? activePersons.map((p) => p.id) : ALL_PERSONS_ID;
+      activePersons.length > 0 ? activePersons.map((p) => p.id) : [ALL_PERSONS_ID];
     const personsText =
       activePersons.length > 0 ? ` (${activePersons.map((p) => p.name).join(' + ')})` : '';
-
-    if (isCatalog) {
-      if (
-        window.confirm(
-          `Zacząć od czystej kartki we WSZYSTKICH kategoriach${personsText}? Wszystkie spakowane rzeczy zostaną odznaczone, a pominięte przywrócone.`,
-        )
-      ) {
-        list.resetCategory('all', resetTargets);
-        playSound('uncheck');
-      }
-      return;
-    }
 
     if (totalContextPacked === 0 && totalContextSkipped === 0) return;
     const catNames = selectedCategories.map((c) => c.name).join(' + ');
@@ -470,11 +377,7 @@ export default function App() {
     if (totalContextPacked > 0) details.push(`odznaczonych spakowanych: ${totalContextPacked}`);
     if (totalContextSkipped > 0) details.push(`przywróconych pominiętych: ${totalContextSkipped}`);
 
-    if (
-      window.confirm(
-        `Zacząć od zera w ${catLabel}${personsText} (${details.join(', ')})?`,
-      )
-    ) {
+    if (window.confirm(`Zacząć od zera w ${catLabel}${personsText} (${details.join(', ')})?`)) {
       list.resetCategory(selectedCategoryIds, resetTargets);
       if (statusFilter === 'skipped') setStatusFilter('all');
       playSound('uncheck');
@@ -482,7 +385,7 @@ export default function App() {
   };
 
   const handleSelectAllPersons = () => {
-    setSelectedPersonIds(ALL_FAMILY_MEMBER_IDS);
+    setSelectedPersonIds(allFamilyIds);
     setIncludeShared(true);
   };
 
@@ -493,7 +396,7 @@ export default function App() {
         if (next.length === 0 && !includeShared) return prev;
         return next;
       }
-      return FAMILY_MEMBERS.map((m) => m.id).filter((mId) => mId === id || prev.includes(mId));
+      return allFamilyIds.filter((mId) => mId === id || prev.includes(mId));
     });
   };
 
@@ -509,74 +412,58 @@ export default function App() {
     setItemModalOpen(true);
   };
 
-  const openEditModal = (item: PackingItem) => {
+  const openEditModal = (item: CatalogItem) => {
     setEditingItem(item);
     setItemModalOpen(true);
   };
 
-  const handleSubmitItem = (values: ItemFormValues, id?: string) => {
+  const handleSubmitItem = (values: Parameters<typeof list.addItem>[0], id?: string) => {
+    const aiRequests = values.variants
+      .filter((v) => v.generateAiImage)
+      .map((v) => ({
+        variantId: v.id,
+        ...(v.imagePrompt?.trim() ? { imagePrompt: v.imagePrompt.trim() } : {}),
+      }));
+
     if (id) {
-      const nextItems = list.updateItem(id, values);
-      if (values.generateAiImage) {
-        const target = nextItems.find((i) => i.id === id);
-        if (target) {
-          const result = REPO_CUSTOM_ITEM_IDS.has(id)
-            ? buildUpdateItemsIssueExport([
-                {
-                  id,
-                  item: target,
-                  generateAiImage: true,
-                  ...(values.imagePrompt ? { imagePrompt: values.imagePrompt } : {}),
-                },
-              ])
-            : buildCreateItemsIssueExport([target], { imagePrompt: values.imagePrompt });
-          if (result.needsClipboardPaste) {
-            void navigator.clipboard.writeText(result.json).catch(() => {});
-          }
-          window.open(result.url, '_blank', 'noopener,noreferrer');
-          showToast(
-            `Otwarto Issue ${result.operation} na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.`,
-          );
+      const updated = list.updateItem(id, values);
+      if (updated && aiRequests.length > 0) {
+        const result = REPO_ALL_ITEM_IDS.has(id)
+          ? buildUpdateItemsIssueExport([{ id, item: updated, generateVariants: aiRequests }])
+          : buildCreateItemsIssueExport(
+              [updated],
+              aiRequests.map((r) => ({ itemId: updated.id, ...r })),
+            );
+        if (result.needsClipboardPaste) {
+          void navigator.clipboard.writeText(result.json).catch(() => {});
         }
+        window.open(result.url, '_blank', 'noopener,noreferrer');
+        showToast(
+          `Otwarto Issue ${result.operation} na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.`,
+        );
       }
     } else {
-      const nextItems = list.addItem(values);
-      if (values.generateAiImage) {
-        const created = nextItems[nextItems.length - 1];
-        if (created) {
-          const result = buildCreateItemsIssueExport([created], { imagePrompt: values.imagePrompt });
-          if (result.needsClipboardPaste) {
-            void navigator.clipboard.writeText(result.json).catch(() => {});
-          }
-          window.open(result.url, '_blank', 'noopener,noreferrer');
-          showToast(
-            'Otwarto Issue CREATE na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.',
-          );
+      const created = list.addItem(values);
+      if (aiRequests.length > 0) {
+        const result = buildCreateItemsIssueExport(
+          [created],
+          aiRequests.map((r) => ({ itemId: created.id, ...r })),
+        );
+        if (result.needsClipboardPaste) {
+          void navigator.clipboard.writeText(result.json).catch(() => {});
         }
+        window.open(result.url, '_blank', 'noopener,noreferrer');
+        showToast(
+          'Otwarto Issue CREATE na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.',
+        );
       }
     }
     setItemModalOpen(false);
     setEditingItem(null);
   };
 
-  /** Kosz na karcie: w kategorii odpina rzecz z aktywnych kategorii, w katalogu usuwa ją na zawsze */
-  const handleRemove = (id: string) => {
-    if (isCatalog) {
-      if (window.confirm('Usunąć tę rzecz z katalogu? Zniknie ze wszystkich kategorii.')) {
-        list.deleteItem(id);
-      }
-    } else {
-      const existing = list.items.find((i) => i.id === id);
-      const targetCatIds = existing ? activeCatIdsForItem(existing) : selectedCategoryIds;
-      list.unassignCategories(id, targetCatIds);
-    }
-  };
-
   const handleImport = (payload: ImportPayload) => {
-    list.replaceAll(normalizeItems(payload.items), {
-      customItems: payload.customItems ? normalizeItems(payload.customItems) : undefined,
-      trips: payload.trips,
-    });
+    list.replaceAllState({ ...payload, cloud: true });
     playSound('check');
   };
 
@@ -585,7 +472,10 @@ export default function App() {
     playSound('check');
   };
 
-  const openTripsModal = (mode: 'list' | 'snapshot' | 'edit' = 'list', editTripId: string | null = null) => {
+  const openTripsModal = (
+    mode: 'list' | 'snapshot' | 'edit' = 'list',
+    editTripId: string | null = null,
+  ) => {
     setTripsModalMode(mode);
     setTripsEditId(editTripId);
     setTripsOpen(true);
@@ -594,10 +484,9 @@ export default function App() {
   const handleApplyTrip = (tripId: string, options: { clearPacked?: boolean } = {}) => {
     const applied = list.applyTrip(tripId, options);
     if (!applied) return;
-    setIsCatalog(false);
     setSelectedCategoryIds(applied.categoryIds.length > 0 ? [...applied.categoryIds] : ['wyjazd']);
     setTripActivePersonId(
-      applied.personIds[0] ?? (applied.includeShared ? SHARED_PERSON_ID : FAMILY_MEMBERS[0].id),
+      applied.personIds[0] ?? (applied.includeShared ? sharedPerson.id : allFamilyIds[0] ?? SHARED_PERSON_ID),
     );
     setStatusFilter('all');
     persistActiveTripId(applied.id);
@@ -607,17 +496,16 @@ export default function App() {
 
   const handleUpdateActiveTripFromCurrent = () => {
     if (!activeTrip) return;
-    // Zapisujemy pominięcia i ilości dla WSZYSTKICH uczestników wycieczki,
-    // nawet jeśli użytkownik chwilowo zawęził widok np. tylko do Ani.
     const snap = snapshotViewToTripData(
-      list.items,
+      list.assignments,
+      list.persons,
       selectedCategoryIds,
       activeTrip.personIds,
       activeTrip.includeShared,
     );
     if (
       !window.confirm(
-        `Zapisać bieżące ustawienia (kategorie, pominięcia: ${snap.skippedItemIds.length}, ilości) do szablonu „${activeTrip.name}” dla: ${formatTripPersonsLabel(snap.personIds, snap.includeShared)}?`,
+        `Zapisać bieżące ustawienia (kategorie, pominięcia: ${snap.skippedKeys.length}, ilości) do szablonu „${activeTrip.name}” dla: ${formatTripPersonsLabel(list.persons, snap.personIds, snap.includeShared)}?`,
       )
     ) {
       return;
@@ -647,7 +535,6 @@ export default function App() {
     }
   };
 
-  // Obsługa linku ?trip=<id> po zakończeniu pierwszego pobrania z chmury
   useEffect(() => {
     if (urlTripHandledRef.current || !list.initialSyncDone) return;
     const params = new URLSearchParams(window.location.search);
@@ -661,10 +548,9 @@ export default function App() {
     if (exists) {
       const applied = list.applyTrip(tripIdFromUrl, { clearPacked: false });
       if (applied) {
-        setIsCatalog(false);
         setSelectedCategoryIds(applied.categoryIds.length > 0 ? [...applied.categoryIds] : ['wyjazd']);
         setTripActivePersonId(
-          applied.personIds[0] ?? (applied.includeShared ? SHARED_PERSON_ID : FAMILY_MEMBERS[0].id),
+          applied.personIds[0] ?? (applied.includeShared ? sharedPerson.id : allFamilyIds[0] ?? SHARED_PERSON_ID),
         );
         setStatusFilter('all');
         persistActiveTripId(applied.id);
@@ -673,18 +559,27 @@ export default function App() {
     } else {
       showToast('Nie znaleziono szablonu z linku — połącz chmurkę GitHub, aby pobrać szablony.');
     }
-    // czyścimy ?trip= z paska adresu, aby odświeżenie nie nadpisywało późniejszych ręcznych zmian
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('trip');
     window.history.replaceState({}, '', cleanUrl.toString());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.initialSyncDone]);
 
+  const pickerTargetPersons = useMemo(() => {
+    if (inTripPackingMode) return [findPersonById(list.persons, tripActivePersonId)];
+    const selected: Person[] = familyMembers.filter((p) => selectedPersonIds.includes(p.id));
+    if (includeShared) selected.push(sharedPerson);
+    return selected.length > 0 ? selected : list.persons;
+  }, [inTripPackingMode, list.persons, tripActivePersonId, familyMembers, selectedPersonIds, includeShared, sharedPerson]);
+
+  const activePreviewItem = previewState
+    ? list.items.find((i) => i.id === previewState.item.id) ?? previewState.item
+    : null;
+
   return (
     <div className="min-h-screen text-slate-800 pb-12">
       <ConfettiCanvas ref={confettiRef} />
 
-      {/* wielka, zabawna nagroda za spakowanie całej checklisty w kontekście */}
       {celebration && (
         <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none no-print">
           <div className="bounce-in bg-white rounded-3xl shadow-2xl border-4 border-emerald-300 px-10 py-8 text-center">
@@ -708,6 +603,7 @@ export default function App() {
 
       <Header
         syncStatus={list.syncStatus}
+        settingsOpen={settingsOpen}
         tripsCount={list.trips.length}
         onOpenSettings={() => setSettingsOpen((prev) => !prev)}
         onOpenTrips={() => openTripsModal('list')}
@@ -722,12 +618,19 @@ export default function App() {
       {settingsOpen ? (
         <AdminPanel
           cloudConnected={list.cloudConnected}
+          persons={list.persons}
           items={list.items}
-          customItems={list.customItems}
+          deletedItemIds={list.deletedItemIds}
+          assignments={list.assignments}
           trips={list.trips}
           onClose={() => setSettingsOpen(false)}
           onEditItem={openEditModal}
-          onDeleteItem={list.deleteItem}
+          onDeleteItems={list.deleteItems}
+          onRestoreLocalItem={list.restoreLocalItem}
+          onCreatePerson={list.createPerson}
+          onEditPerson={list.editPerson}
+          onReorderPerson={list.reorderPerson}
+          onDeletePerson={list.deletePerson}
           onConnect={list.connectCloud}
           onDisconnect={list.disconnectCloud}
           onImport={handleImport}
@@ -735,76 +638,71 @@ export default function App() {
           onDeleteCloud={list.deleteCloud}
         />
       ) : (
-      <main className="max-w-6xl mx-auto px-4 mt-6">
-        <CategoryTabs
-          categories={CATEGORIES}
-          selectedIds={selectedCategoryIds}
-          catalogActive={isCatalog}
-          doneIds={doneIds}
-          onToggleCategory={handleToggleCategory}
-          onSelectCatalog={handleSelectCatalog}
-        />
-
-        {/* Pasek "Kto pakuje" (multiselect) pokazujemy TYLKO gdy nie ma aktywnego wyjazdu lub w katalogu */}
-        {!inTripPackingMode && (
-          <PersonTabs
-            selectedPersonIds={selectedPersonIds}
-            includeShared={includeShared}
-            doneIds={personDoneIds}
-            onSelectAll={handleSelectAllPersons}
-            onTogglePerson={handleTogglePerson}
-            onToggleShared={handleToggleShared}
+        <main className="max-w-6xl mx-auto px-4 mt-6">
+          <CategoryTabs
+            categories={CATEGORIES}
+            selectedIds={selectedCategoryIds}
+            doneIds={doneIds}
+            onToggleCategory={handleToggleCategory}
           />
-        )}
 
-        {/* Pasek aktywnego szablonu / szybki dostęp do planów wyjazdów */}
-        <section className="mb-4 no-print">
-          {activeTrip ? (
-            <ActiveTripCard
-              trip={activeTrip}
-              tripsCount={list.trips.length}
-              progress={activeTripProgress}
-              activePersonId={tripActivePersonId}
-              catalogMode={isCatalog}
-              onFocusParticipant={setTripActivePersonId}
-              onUpdateFromCurrent={handleUpdateActiveTripFromCurrent}
-              onEdit={() => openTripsModal('edit', activeTrip.id)}
-              onOpenList={() => openTripsModal('list')}
-              onClear={() => handleClearActiveTrip()}
+          {!inTripPackingMode && (
+            <PersonTabs
+              persons={list.persons}
+              selectedPersonIds={selectedPersonIds}
+              includeShared={includeShared}
+              doneIds={personDoneIds}
+              onSelectAll={handleSelectAllPersons}
+              onTogglePerson={handleTogglePerson}
+              onToggleShared={handleToggleShared}
             />
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-                  Szablony wyjazdów:
-                </span>
-                <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1 shadow-2xs">
-                  <span>✓</span>
-                  <span>Bez szablonu</span>
-                </span>
-                {list.trips.slice(0, 4).map((trip) => (
-                  <button
-                    key={trip.id}
-                    type="button"
-                    onClick={() => handleApplyTrip(trip.id)}
-                    className="px-2.5 py-1 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                  >
-                    <span>{trip.icon}</span>
-                    <span>{trip.name}</span>
-                  </button>
-                ))}
-                {list.trips.length > 4 && (
-                  <button
-                    type="button"
-                    onClick={() => openTripsModal('list')}
-                    className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer"
-                  >
-                    +{list.trips.length - 4} więcej
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {!isCatalog && (
+          )}
+
+          <section className="mb-4 no-print">
+            {activeTrip ? (
+              <ActiveTripCard
+                trip={activeTrip}
+                tripsCount={list.trips.length}
+                progress={activeTripProgress}
+                activePersonId={tripActivePersonId}
+                onFocusParticipant={setTripActivePersonId}
+                onUpdateFromCurrent={handleUpdateActiveTripFromCurrent}
+                onEdit={() => openTripsModal('edit', activeTrip.id)}
+                onOpenList={() => openTripsModal('list')}
+                onClear={() => handleClearActiveTrip()}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                    Szablony wyjazdów:
+                  </span>
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1 shadow-2xs">
+                    <span>✓</span>
+                    <span>Bez szablonu</span>
+                  </span>
+                  {list.trips.slice(0, 4).map((trip) => (
+                    <button
+                      key={trip.id}
+                      type="button"
+                      onClick={() => handleApplyTrip(trip.id)}
+                      className="px-2.5 py-1 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                    >
+                      <span>{trip.icon}</span>
+                      <span>{trip.name}</span>
+                    </button>
+                  ))}
+                  {list.trips.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => openTripsModal('list')}
+                      className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer"
+                    >
+                      +{list.trips.length - 4} więcej
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => openTripsModal('snapshot')}
@@ -812,165 +710,165 @@ export default function App() {
                   >
                     📸 Zapisz widok jako szablon
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => openTripsModal('list')}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition cursor-pointer"
-                >
-                  🗺️ Zarządzaj ({list.trips.length})
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => openTripsModal('list')}
+                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition cursor-pointer"
+                  >
+                    🗺️ Zarządzaj ({list.trips.length})
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
 
-        <ProgressCard
-          categories={selectedCategories}
-          person={currentPerson}
-          activePersons={activePersons}
-          packedCount={totalContextPacked}
-          totalCount={activeContextItems.length}
-          skippedCount={totalContextSkipped}
-          catalogMode={isCatalog}
-          onResetCategory={handleReset}
-        />
-
-        {/* nagłówek widoczny tylko na wydruku */}
-        <div className="hidden print:block mb-6 text-center border-b pb-4">
-          <h1 className="text-3xl font-bold text-slate-900 mb-1">Moja Lista do Spakowania 🎒</h1>
-          <p className="text-lg text-slate-600 font-semibold">
-            {isCatalog
-              ? '📦 Wszystkie przedmioty'
-              : selectedCategories.map((c) => `${c.icon} ${c.name}`).join(' + ')}
-            {activePersons.length > 0 && ` — ${activePersons.map((p) => `${p.icon} ${p.name}`).join(' + ')}`}
-          </p>
-          <p className="text-sm text-slate-400 mt-1">Sprawdź i zaznacz ptaszkiem lub naklejką przed wyjściem!</p>
-        </div>
-
-        <ViewFilterBar
-          totalCount={viewTotalCount}
-          unpackedCount={viewUnpackedCount}
-          packedCount={viewPackedCount}
-          skippedCount={viewSkippedCount}
-          statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
-          sortBy={sortBy}
-          onSortChange={setSortBy}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          isCatalog={isCatalog}
-          catalogCategoryFilter={catalogFilter}
-          onCatalogCategoryChange={setCatalogFilter}
-          hasActiveFilters={hasActiveFilters}
-          onResetFilters={handleResetFilters}
-          onResetCategory={handleReset}
-        />
-
-        {baseViewItems.length === 0 ? (
-          <EmptyState
-            onAdd={openAddModal}
-            onPickFromCatalog={isCatalog ? undefined : () => setPickerOpen(true)}
+          <ProgressCard
+            categories={selectedCategories}
+            person={currentPerson}
+            activePersons={activePersons}
+            packedCount={totalContextPacked}
+            totalCount={activePackingCards.length}
+            skippedCount={totalContextSkipped}
+            onResetCategory={handleReset}
           />
-        ) : displayedItems.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 p-6 no-print">
-            <div className="text-4xl mb-3">
-              {statusFilter === 'unpacked'
-                ? '🎉'
-                : statusFilter === 'packed'
-                ? '📦'
-                : statusFilter === 'skipped'
-                ? '⏭️'
-                : '🔍'}
-            </div>
-            <h3 className="text-lg font-bold text-slate-700 mb-1">
-              {statusFilter === 'unpacked'
-                ? 'Wszystko spakowane!'
-                : statusFilter === 'packed'
-                ? 'Brak spakowanych przedmiotów'
-                : statusFilter === 'skipped'
-                ? 'Brak pominiętych przedmiotów'
-                : 'Brak pasujących przedmiotów'}
-            </h3>
-            <p className="text-sm text-slate-500 mb-4 max-w-md mx-auto">
-              {statusFilter === 'unpacked'
-                ? 'Wszystkie aktywne rzeczy w tym widoku zostały już spakowane. Możesz zmienić filtr, aby zobaczyć całą listę.'
-                : statusFilter === 'packed'
-                ? 'Żadna rzecz w tym widoku nie została jeszcze oznaczona jako spakowana.'
-                : statusFilter === 'skipped'
-                ? 'Żadna rzecz nie jest obecnie pominięta na ten wyjazd.'
-                : 'Żadna rzecz nie spełnia kryteriów wyszukiwania lub wybranych filtrów.'}
+
+          <div className="hidden print:block mb-6 text-center border-b pb-4">
+            <h1 className="text-3xl font-bold text-slate-900 mb-1">Moja Lista do Spakowania 🎒</h1>
+            <p className="text-lg text-slate-600 font-semibold">
+              {selectedCategories.map((c) => `${c.icon} ${c.name}`).join(' + ')}
+              {activePersons.length > 0 && ` — ${activePersons.map((p) => `${p.icon} ${p.name}`).join(' + ')}`}
             </p>
-            <button
-              onClick={handleResetFilters}
-              className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700 transition shadow-sm"
-            >
-              Pokaż wszystkie przedmioty
-            </button>
+            <p className="text-sm text-slate-400 mt-1">Sprawdź i zaznacz ptaszkiem lub naklejką przed wyjściem!</p>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {displayedItems.map((item) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                selectedCategories={selectedCategories}
-                catalogMode={isCatalog}
-                catalogCategoryFilter={catalogFilter}
-                owner={personById(item.personId)}
-                showOwner={!inTripPackingMode && (selectedPersonIds.length > 1 || (includeShared && selectedPersonIds.length > 0))}
-                onToggle={handleToggle}
-                onToggleSkip={handleToggleSkip}
-                onChangeQuantity={handleChangeQuantity}
-                onEdit={openEditModal}
-                onRemove={handleRemove}
-                onPreviewImage={setPreviewItem}
-              />
-            ))}
-            {!isCatalog && (
+
+          <ViewFilterBar
+            totalCount={viewTotalCount}
+            unpackedCount={viewUnpackedCount}
+            packedCount={viewPackedCount}
+            skippedCount={viewSkippedCount}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+            sortBy={sortBy}
+            onSortChange={setSortBy}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            hasActiveFilters={hasActiveFilters}
+            onResetFilters={handleResetFilters}
+            onResetCategory={handleReset}
+          />
+
+          {viewTotalCount === 0 ? (
+            <EmptyState
+              onAdd={openAddModal}
+              onPickFromCatalog={() => setPickerOpen(true)}
+            />
+          ) : displayedPackingCards.length === 0 ? (
+            <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 p-6 no-print">
+              <div className="text-4xl mb-3">
+                {statusFilter === 'unpacked'
+                  ? '🎉'
+                  : statusFilter === 'packed'
+                    ? '📦'
+                    : statusFilter === 'skipped'
+                      ? '⏭️'
+                      : '🔍'}
+              </div>
+              <h3 className="text-lg font-bold text-slate-700 mb-1">
+                {statusFilter === 'unpacked'
+                  ? 'Wszystko spakowane!'
+                  : statusFilter === 'packed'
+                    ? 'Brak spakowanych przedmiotów'
+                    : statusFilter === 'skipped'
+                      ? 'Brak pominiętych przedmiotów'
+                      : 'Brak pasujących przedmiotów'}
+              </h3>
+              <p className="text-sm text-slate-500 mb-4 max-w-md mx-auto">
+                {statusFilter === 'unpacked'
+                  ? 'Wszystkie aktywne rzeczy w tym widoku zostały już spakowane.'
+                  : statusFilter === 'packed'
+                    ? 'Żadna rzecz w tym widoku nie została jeszcze oznaczona jako spakowana.'
+                    : statusFilter === 'skipped'
+                      ? 'Żadna rzecz nie jest obecnie pominięta na ten wyjazd.'
+                      : 'Żadna rzecz nie spełnia kryteriów wyszukiwania lub wybranych filtrów.'}
+              </p>
               <button
+                onClick={handleResetFilters}
+                className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700 transition shadow-sm"
+              >
+                Pokaż wszystkie przedmioty
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {displayedPackingCards.map((entry) => (
+                <ItemCard
+                  key={entry.key}
+                  entry={entry}
+                  selectedCategories={selectedCategories}
+                  showOwner={!inTripPackingMode && (selectedPersonIds.length > 1 || (includeShared && selectedPersonIds.length > 0))}
+                  onToggle={handleTogglePacked}
+                  onToggleSkip={handleToggleSkip}
+                  onChangeQuantity={handleChangeQuantity}
+                  onChangeVariant={(itemId, personId, variantId, catIds) =>
+                    list.setVariantForRelation(itemId, personId, variantId, catIds)
+                  }
+                  onEdit={openEditModal}
+                  onRemove={(itemId, personId, catIds) =>
+                    list.unassignCategories(itemId, personId, catIds)
+                  }
+                  onPreviewImage={(item, person, variant) =>
+                    setPreviewState({ item, person: person ?? null, variant: variant ?? null })
+                  }
+                />
+              ))}
+              <button
+                type="button"
                 onClick={() => setPickerOpen(true)}
-                className="rounded-3xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 transition flex flex-col items-center justify-center gap-2 p-6 min-h-[180px]"
+                className="rounded-3xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 transition flex flex-col items-center justify-center gap-2 p-6 min-h-[180px] cursor-pointer"
               >
                 <span className="text-4xl">📦</span>
                 <span className="font-bold text-sm">Dodaj z katalogu</span>
               </button>
-            )}
-          </div>
-        )}
-      </main>
+            </div>
+          )}
+        </main>
       )}
 
       <ItemModal
         open={itemModalOpen}
         editingItem={editingItem}
-        defaultCategoryIds={isCatalog ? [] : selectedCategoryIds}
-        defaultPersonId={currentPerson ? currentPerson.id : 'wspolne'}
+        persons={list.persons}
+        assignments={list.assignments}
+        defaultCategoryIds={selectedCategoryIds}
+        defaultPersonId={currentPerson ? currentPerson.id : sharedPerson.id}
         onClose={() => setItemModalOpen(false)}
         onSubmit={handleSubmitItem}
       />
 
-      {!isCatalog && (
-        <CatalogPickerModal
-          open={pickerOpen}
-          categories={selectedCategories}
-          person={currentPerson}
-          activePersons={activePersons}
-          items={list.items}
-          onToggleAssignment={list.toggleAssignment}
-          onCreateNew={() => {
-            setPickerOpen(false);
-            openAddModal();
-          }}
-          onClose={() => setPickerOpen(false)}
-        />
-      )}
+      <CatalogPickerModal
+        open={pickerOpen}
+        categories={selectedCategories}
+        targetPersons={pickerTargetPersons}
+        items={list.items}
+        assignments={list.assignments}
+        onToggleAssignment={list.toggleCategoryAssignment}
+        onChangeVariant={(itemId, personId, variantId) =>
+          list.setVariantForRelation(itemId, personId, variantId)
+        }
+        onCreateNew={() => {
+          setPickerOpen(false);
+          openAddModal();
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
 
       <TripsModal
         open={tripsOpen}
         trips={list.trips}
         activeTripId={activeTripId}
+        persons={list.persons}
         items={list.items}
+        assignments={list.assignments}
         currentCategoryIds={selectedCategoryIds}
         currentPersonIds={currentSnapshotPersonIds}
         currentIncludeShared={currentSnapshotIncludeShared}
@@ -995,7 +893,6 @@ export default function App() {
         onRestore={handleRestore}
       />
 
-      {/* Lekki komunikat (toast) po zastosowaniu/zapisaniu szablonu */}
       {toast && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 bg-slate-900/90 text-white text-sm font-bold rounded-2xl shadow-xl backdrop-blur-sm no-print bounce-in max-w-[92vw] text-center">
           {toast}
@@ -1003,15 +900,17 @@ export default function App() {
       )}
 
       <ImageLightboxModal
-        item={previewItem ? list.items.find((i) => i.id === previewItem.id) ?? previewItem : null}
-        owner={previewItem ? personById(previewItem.personId) : null}
+        item={activePreviewItem}
+        person={previewState?.person ?? null}
+        variant={previewState?.variant ?? null}
+        assignments={list.assignments}
+        persons={list.persons}
         selectedCategories={selectedCategories}
-        catalogMode={isCatalog}
         onEdit={(item) => {
-          setPreviewItem(null);
+          setPreviewState(null);
           openEditModal(item);
         }}
-        onClose={() => setPreviewItem(null)}
+        onClose={() => setPreviewState(null)}
       />
     </div>
   );

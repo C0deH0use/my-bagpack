@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PackingItem, TripPreset } from '../types';
+import type { CatalogItem, ItemAssignment, Person, TripPreset } from '../domain/entities';
 import { CATEGORIES } from '../data/categories';
-import { ALL_PERSONS, FAMILY_MEMBERS, SHARED_PERSON, SHARED_PERSON_ID, personById } from '../data/persons';
-import { SVG_DRAWINGS } from '../data/svgDrawings';
-import { getItemImageUrl } from '../lib/imageUrl';
+import { isAssignmentInPersonScope, makeRelationKey } from '../domain/services/assignmentService';
+import { resolveVariantForItem } from '../domain/services/graphicService';
+import { ALL_PERSONS_VIEW, getFamilyMembers, getSharedPerson } from '../domain/services/personService';
 import {
-  ALL_FAMILY_MEMBER_IDS,
   buildTripShareUrl,
   formatTripPersonsLabel,
-  isItemInPersonScope,
   snapshotViewToTripData,
   type TripPresetFormValues,
-} from '../lib/trips';
+} from '../domain/services/tripService';
+import { ItemGraphic } from './ItemGraphic';
 import { IconCheck, IconClose, IconCopy, IconEdit, IconLink, IconPlus, IconReset, IconTrash } from './icons';
 
 const TRIP_EMOJIS = ['🧳', '🏖️', '⛰️', '⛷️', '🚲', '🏕️', '✈️', '🚗', '🏊‍♀️', '🎒', '🌳', '🏙️', '🎄', '☀️', '❄️'];
@@ -20,7 +19,9 @@ interface TripsModalProps {
   open: boolean;
   trips: TripPreset[];
   activeTripId: string | null;
-  items: PackingItem[];
+  persons: Person[];
+  items: CatalogItem[];
+  assignments: ItemAssignment[];
   currentCategoryIds: string[];
   currentPersonIds: string[];
   currentIncludeShared: boolean;
@@ -40,13 +41,23 @@ interface TripsModalProps {
 type EditorFilter = 'all' | 'included' | 'skipped';
 type EditorTab = 'details' | 'items';
 
+interface EditorRelationEntry {
+  relKey: string;
+  item: CatalogItem;
+  person: Person;
+  defaultQty: number;
+  variantId?: string;
+}
+
 const clampQty = (n: number) => Math.min(99, Math.max(1, Math.round(n)));
 
 export function TripsModal({
   open,
   trips,
   activeTripId,
+  persons,
   items,
+  assignments,
   currentCategoryIds,
   currentPersonIds,
   currentIncludeShared,
@@ -67,21 +78,25 @@ export function TripsModal({
   const [clearPackedOnApply, setClearPackedOnApply] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Pola formularza edytora szablonu
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('🧳');
   const [notes, setNotes] = useState('');
   const [categoryIds, setCategoryIds] = useState<string[]>(['wyjazd']);
-  const [personIds, setPersonIds] = useState<string[]>(ALL_FAMILY_MEMBER_IDS);
+  const [personIds, setPersonIds] = useState<string[]>([]);
   const [includeShared, setIncludeShared] = useState<boolean>(true);
   const [skippedSet, setSkippedSet] = useState<Set<string>>(new Set());
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
-  // Filtry listy rzeczy w edytorze
   const [editorTab, setEditorTab] = useState<EditorTab>('details');
   const [editorSearch, setEditorSearch] = useState('');
   const [editorFilter, setEditorFilter] = useState<EditorFilter>('all');
   const [editorPersonFilter, setEditorPersonFilter] = useState<string>('all');
+
+  const familyMembers = useMemo(() => getFamilyMembers(persons), [persons]);
+  const sharedPerson = useMemo(() => getSharedPerson(persons), [persons]);
+  const allFamilyIds = useMemo(() => familyMembers.map((m) => m.id), [familyMembers]);
+  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const personById = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
 
   const openEditorForNew = (fromSnapshot: boolean) => {
     setEditingId(null);
@@ -94,26 +109,25 @@ export function TripsModal({
     setEditorPersonFilter('all');
 
     if (fromSnapshot) {
-      const snap = snapshotViewToTripData(items, currentCategoryIds, currentPersonIds, currentIncludeShared);
+      const snap = snapshotViewToTripData(
+        assignments,
+        persons,
+        currentCategoryIds,
+        currentPersonIds,
+        currentIncludeShared,
+      );
       setCategoryIds(snap.categoryIds);
       setPersonIds(snap.personIds);
       setIncludeShared(snap.includeShared);
-      setSkippedSet(new Set(snap.skippedItemIds));
+      setSkippedSet(new Set(snap.skippedKeys));
       setQuantities(snap.quantities);
     } else {
       const safeCats = currentCategoryIds.length > 0 ? [...currentCategoryIds] : ['wyjazd'];
       setCategoryIds(safeCats);
-      setPersonIds(ALL_FAMILY_MEMBER_IDS);
+      setPersonIds(allFamilyIds);
       setIncludeShared(true);
       setSkippedSet(new Set());
-      const defaultQtys: Record<string, number> = {};
-      for (const item of items) {
-        const activeCats = safeCats.filter((c) => item.categoryIds.includes(c));
-        if (activeCats.length === 0) continue;
-        const maxQty = Math.max(...activeCats.map((c) => item.quantities[c] ?? 1));
-        if (maxQty > 1) defaultQtys[item.id] = maxQty;
-      }
-      setQuantities(defaultQtys);
+      setQuantities({});
     }
 
     setMode('edit');
@@ -128,7 +142,7 @@ export function TripsModal({
     setCategoryIds([...trip.categoryIds]);
     setPersonIds([...trip.personIds]);
     setIncludeShared(trip.includeShared);
-    setSkippedSet(new Set(trip.skippedItemIds));
+    setSkippedSet(new Set(trip.skippedKeys));
     setQuantities({ ...trip.quantities });
     setEditorTab('details');
     setEditorSearch('');
@@ -154,80 +168,88 @@ export function TripsModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialMode, initialEditTripId]);
 
-  const editorItems = useMemo(() => {
+  const editorEntries = useMemo<EditorRelationEntry[]>(() => {
     const catSet = new Set(categoryIds);
-    return items.filter(
-      (item) =>
-        item.categoryIds.some((c) => catSet.has(c)) &&
-        isItemInPersonScope(item, personIds, includeShared),
-    );
-  }, [items, categoryIds, personIds, includeShared]);
+    const byKey = new Map<string, { item: CatalogItem; person: Person; rows: ItemAssignment[] }>();
 
-  // Lista grup osób należących do edytowanego wyjazdu (do filtrów i nagłówków sekcji)
+    for (const a of assignments) {
+      if (!catSet.has(a.categoryId)) continue;
+      if (!isAssignmentInPersonScope(a.personId, personIds, includeShared)) continue;
+      const item = itemById.get(a.itemId);
+      const person = personById.get(a.personId);
+      if (!item || !person) continue;
+
+      const relKey = makeRelationKey(person.id, item.id);
+      const bucket = byKey.get(relKey);
+      if (bucket) bucket.rows.push(a);
+      else byKey.set(relKey, { item, person, rows: [a] });
+    }
+
+    return [...byKey.entries()].map(([relKey, { item, person, rows }]) => ({
+      relKey,
+      item,
+      person,
+      defaultQty: Math.max(...rows.map((r) => r.quantity)),
+      variantId: rows.find((r) => r.variantId)?.variantId,
+    }));
+  }, [assignments, categoryIds, personIds, includeShared, itemById, personById]);
+
   const editorTripPeople = useMemo(() => {
-    const members = FAMILY_MEMBERS.filter((m) => personIds.includes(m.id));
-    return includeShared ? [...members, SHARED_PERSON] : members;
-  }, [personIds, includeShared]);
+    const members = familyMembers.filter((m) => personIds.includes(m.id));
+    return includeShared ? [...members, sharedPerson] : members;
+  }, [familyMembers, sharedPerson, personIds, includeShared]);
 
-  // Jeśli filtr osoby w edytorze wskazuje na kogoś usuniętego z wyjazdu, wracamy do 'all'
   useEffect(() => {
     if (editorPersonFilter !== 'all' && !editorTripPeople.some((p) => p.id === editorPersonFilter)) {
       setEditorPersonFilter('all');
     }
   }, [editorPersonFilter, editorTripPeople]);
 
-  const editorItemsByPerson = useMemo(() => {
-    const map = new Map<string, PackingItem[]>();
-    for (const person of editorTripPeople) {
-      map.set(person.id, []);
-    }
-    for (const item of editorItems) {
-      const list = map.get(item.personId);
-      if (list) list.push(item);
-      else map.set(item.personId, [item]);
+  const editorEntriesByPerson = useMemo(() => {
+    const map = new Map<string, EditorRelationEntry[]>();
+    for (const person of editorTripPeople) map.set(person.id, []);
+    for (const entry of editorEntries) {
+      const arr = map.get(entry.person.id);
+      if (arr) arr.push(entry);
+      else map.set(entry.person.id, [entry]);
     }
     return map;
-  }, [editorItems, editorTripPeople]);
+  }, [editorEntries, editorTripPeople]);
 
-  const filteredEditorItems = useMemo(() => {
+  const filteredEditorEntries = useMemo(() => {
     const q = editorSearch.trim().toLowerCase();
-    return editorItems.filter((item) => {
-      if (editorPersonFilter !== 'all' && item.personId !== editorPersonFilter) return false;
-      if (editorFilter === 'included' && skippedSet.has(item.id)) return false;
-      if (editorFilter === 'skipped' && !skippedSet.has(item.id)) return false;
-      if (q && !item.name.toLowerCase().includes(q)) return false;
+    return editorEntries.filter((entry) => {
+      if (editorPersonFilter !== 'all' && entry.person.id !== editorPersonFilter) return false;
+      if (editorFilter === 'included' && skippedSet.has(entry.relKey)) return false;
+      if (editorFilter === 'skipped' && !skippedSet.has(entry.relKey)) return false;
+      if (q && !entry.item.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [editorItems, editorPersonFilter, editorFilter, editorSearch, skippedSet]);
+  }, [editorEntries, editorPersonFilter, editorFilter, editorSearch, skippedSet]);
 
-  const groupedFilteredItems = useMemo(() => {
+  const groupedFilteredEntries = useMemo(() => {
     const q = editorSearch.trim().toLowerCase();
     return editorTripPeople
       .filter((person) => editorPersonFilter === 'all' || editorPersonFilter === person.id)
       .map((person) => {
-        const allForPerson = editorItemsByPerson.get(person.id) ?? [];
-        const visible = allForPerson.filter((item) => {
-          if (editorFilter === 'included' && skippedSet.has(item.id)) return false;
-          if (editorFilter === 'skipped' && !skippedSet.has(item.id)) return false;
-          if (q && !item.name.toLowerCase().includes(q)) return false;
+        const allForPerson = editorEntriesByPerson.get(person.id) ?? [];
+        const visible = allForPerson.filter((entry) => {
+          if (editorFilter === 'included' && skippedSet.has(entry.relKey)) return false;
+          if (editorFilter === 'skipped' && !skippedSet.has(entry.relKey)) return false;
+          if (q && !entry.item.name.toLowerCase().includes(q)) return false;
           return true;
         });
-        const includedCount = allForPerson.filter((i) => !skippedSet.has(i.id)).length;
-        return {
-          person,
-          visible,
-          totalCount: allForPerson.length,
-          includedCount,
-        };
+        const includedCount = allForPerson.filter((e) => !skippedSet.has(e.relKey)).length;
+        return { person, visible, totalCount: allForPerson.length, includedCount };
       })
       .filter((g) => g.visible.length > 0);
-  }, [editorTripPeople, editorItemsByPerson, editorPersonFilter, editorFilter, editorSearch, skippedSet]);
+  }, [editorTripPeople, editorEntriesByPerson, editorPersonFilter, editorFilter, editorSearch, skippedSet]);
 
   const editorIncludedCount = useMemo(
-    () => editorItems.filter((i) => !skippedSet.has(i.id)).length,
-    [editorItems, skippedSet],
+    () => editorEntries.filter((e) => !skippedSet.has(e.relKey)).length,
+    [editorEntries, skippedSet],
   );
-  const editorSkippedCount = editorItems.length - editorIncludedCount;
+  const editorSkippedCount = editorEntries.length - editorIncludedCount;
 
   if (!open) return null;
 
@@ -240,9 +262,7 @@ export function TripsModal({
 
   const toggleEditorCategory = (catId: string) => {
     setCategoryIds((prev) => {
-      if (prev.includes(catId)) {
-        return prev.length > 1 ? prev.filter((c) => c !== catId) : prev;
-      }
+      if (prev.includes(catId)) return prev.length > 1 ? prev.filter((c) => c !== catId) : prev;
       return [...prev, catId];
     });
   };
@@ -251,11 +271,10 @@ export function TripsModal({
     setPersonIds((prev) => {
       if (prev.includes(memberId)) {
         const next = prev.filter((id) => id !== memberId);
-        // Nie pozwalamy na całkowicie pusty zakres (brak osób i brak wspólnych)
         if (next.length === 0 && !includeShared) return prev;
         return next;
       }
-      return FAMILY_MEMBERS.map((m) => m.id).filter((id) => id === memberId || prev.includes(id));
+      return familyMembers.map((m) => m.id).filter((id) => id === memberId || prev.includes(id));
     });
   };
 
@@ -266,33 +285,29 @@ export function TripsModal({
     });
   };
 
-  const toggleEditorItemSkip = (itemId: string) => {
+  const toggleEditorEntrySkip = (relKey: string) => {
     setSkippedSet((prev) => {
       const next = new Set(prev);
-      if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
+      if (next.has(relKey)) next.delete(relKey);
+      else next.add(relKey);
       return next;
     });
   };
 
-  const getEditorItemQty = (item: PackingItem): number => {
-    if (quantities[item.id]) return quantities[item.id];
-    const activeCats = categoryIds.filter((c) => item.categoryIds.includes(c));
-    if (activeCats.length === 0) return 1;
-    return Math.max(...activeCats.map((c) => item.quantities[c] ?? 1));
+  const getEditorEntryQty = (entry: EditorRelationEntry): number =>
+    quantities[entry.relKey] ?? entry.defaultQty;
+
+  const changeEditorEntryQty = (entry: EditorRelationEntry, delta: number) => {
+    const nextQty = clampQty(getEditorEntryQty(entry) + delta);
+    setQuantities((prev) => ({ ...prev, [entry.relKey]: nextQty }));
   };
 
-  const changeEditorItemQty = (item: PackingItem, delta: number) => {
-    const nextQty = clampQty(getEditorItemQty(item) + delta);
-    setQuantities((prev) => ({ ...prev, [item.id]: nextQty }));
-  };
-
-  const bulkSetSkipped = (skip: boolean, targetItems: PackingItem[] = filteredEditorItems) => {
+  const bulkSetSkipped = (skip: boolean, targetEntries: EditorRelationEntry[] = filteredEditorEntries) => {
     setSkippedSet((prev) => {
       const next = new Set(prev);
-      for (const item of targetItems) {
-        if (skip) next.add(item.id);
-        else next.delete(item.id);
+      for (const entry of targetEntries) {
+        if (skip) next.add(entry.relKey);
+        else next.delete(entry.relKey);
       }
       return next;
     });
@@ -300,9 +315,9 @@ export function TripsModal({
 
   const buildFormValues = (): TripPresetFormValues => {
     const cleanQuantities: Record<string, number> = {};
-    for (const [id, qty] of Object.entries(quantities)) {
+    for (const [key, qty] of Object.entries(quantities)) {
       if (typeof qty === 'number' && Number.isFinite(qty) && qty >= 1) {
-        cleanQuantities[id] = clampQty(qty);
+        cleanQuantities[key] = clampQty(qty);
       }
     }
     return {
@@ -310,9 +325,9 @@ export function TripsModal({
       icon,
       notes: notes.trim() || undefined,
       categoryIds: categoryIds.length > 0 ? categoryIds : ['wyjazd'],
-      personIds: personIds.length > 0 || includeShared ? personIds : ALL_FAMILY_MEMBER_IDS,
+      personIds: personIds.length > 0 || includeShared ? personIds : allFamilyIds,
       includeShared,
-      skippedItemIds: [...skippedSet],
+      skippedKeys: [...skippedSet],
       quantities: cleanQuantities,
     };
   };
@@ -332,10 +347,16 @@ export function TripsModal({
   };
 
   const handleOverwriteFromCurrent = (trip: TripPreset) => {
-    const snap = snapshotViewToTripData(items, currentCategoryIds, currentPersonIds, currentIncludeShared);
+    const snap = snapshotViewToTripData(
+      assignments,
+      persons,
+      currentCategoryIds,
+      currentPersonIds,
+      currentIncludeShared,
+    );
     if (
       !window.confirm(
-        `Nadpisać szablon „${trip.name}” bieżącym wyborem kategorii, osób (${formatTripPersonsLabel(snap.personIds, snap.includeShared)}), pominięć (${snap.skippedItemIds.length}) i ilości?`,
+        `Nadpisać szablon „${trip.name}” bieżącym wyborem kategorii, osób (${formatTripPersonsLabel(persons, snap.personIds, snap.includeShared)}), pominięć (${snap.skippedKeys.length}) i ilości?`,
       )
     ) {
       return;
@@ -361,20 +382,22 @@ export function TripsModal({
   };
 
   const handleDelete = (trip: TripPreset) => {
-    if (!window.confirm(`Usunąć szablon „${trip.name}”? Rzeczy w katalogu pozostaną nietknięte.`)) return;
+    if (!window.confirm(`Usunąć szablon „${trip.name}”? Elementy w bazie pozostaną nietknięte.`)) return;
     onDeleteTrip(trip.id);
     showToast(`Usunięto szablon „${trip.name}”`);
   };
 
   const renderTripStats = (trip: TripPreset) => {
     const catSet = new Set(trip.categoryIds);
-    const skipped = new Set(trip.skippedItemIds);
-    const inScope = items.filter(
-      (i) => i.categoryIds.some((c) => catSet.has(c)) && isItemInPersonScope(i, trip.personIds, trip.includeShared),
-    );
-    const skippedCount = inScope.filter((i) => skipped.has(i.id)).length;
-    const includedCount = inScope.length - skippedCount;
-    return { includedCount, skippedCount, total: inScope.length };
+    const skipped = new Set(trip.skippedKeys);
+    const relKeys = new Set<string>();
+    for (const a of assignments) {
+      if (!catSet.has(a.categoryId)) continue;
+      if (!isAssignmentInPersonScope(a.personId, trip.personIds, trip.includeShared)) continue;
+      relKeys.add(makeRelationKey(a.personId, a.itemId));
+    }
+    const skippedCount = [...relKeys].filter((k) => skipped.has(k)).length;
+    return { includedCount: relKeys.size - skippedCount, skippedCount, total: relKeys.size };
   };
 
   return (
@@ -384,7 +407,6 @@ export function TripsModal({
           mode === 'edit' ? 'max-w-5xl h-[92vh]' : 'max-w-3xl max-h-[92vh]'
         }`}
       >
-        {/* Nagłówek */}
         <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {mode === 'edit' && (
@@ -420,17 +442,14 @@ export function TripsModal({
           </button>
         </div>
 
-        {/* Komunikat / powiadomienie */}
         {feedback && (
           <div className="mx-5 sm:mx-6 mt-3 px-4 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
             {feedback}
           </div>
         )}
 
-        {/* TREŚĆ */}
         {mode === 'list' ? (
           <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
-            {/* Informacja o chmurze */}
             {!cloudConnected && (
               <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
                 <span>
@@ -449,7 +468,6 @@ export function TripsModal({
               </div>
             )}
 
-            {/* Akcje tworzenia */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 <button
@@ -482,15 +500,11 @@ export function TripsModal({
               )}
             </div>
 
-            {/* Opcja pakowania bez żadnego szablonu */}
             {(() => {
               const noTripActive = activeTripId === null;
-              const currentSkippedCount = items.filter((item) => {
-                const cats = currentCategoryIds.filter((c) => item.categoryIds.includes(c));
-                if (cats.length === 0) return false;
-                const skipped = item.skippedIn ?? [];
-                return cats.some((c) => skipped.includes(c));
-              }).length;
+              const currentSkippedCount = assignments.filter(
+                (a) => currentCategoryIds.includes(a.categoryId) && a.skipped,
+              ).length;
               return (
                 <div
                   className={`rounded-3xl border-2 p-4 transition ${
@@ -520,7 +534,7 @@ export function TripsModal({
                         </p>
                         {currentSkippedCount > 0 && (
                           <p className="text-[11px] font-semibold text-amber-700 mt-1">
-                            W bieżących kategoriach masz jeszcze {currentSkippedCount} pominiętych rzeczy.
+                            W bieżących kategoriach masz jeszcze {currentSkippedCount} pominiętych relacji.
                           </p>
                         )}
                       </div>
@@ -556,7 +570,6 @@ export function TripsModal({
               );
             })()}
 
-            {/* Lista szablonów */}
             {trips.length === 0 ? (
               <div className="text-center py-12 px-4 bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl">
                 <div className="text-5xl mb-3">🗺️</div>
@@ -619,7 +632,7 @@ export function TripsModal({
                                 </span>
                               ))}
                               <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg border bg-slate-100 text-slate-600 border-slate-200">
-                                {formatTripPersonsLabel(trip.personIds, trip.includeShared)}
+                                {formatTripPersonsLabel(persons, trip.personIds, trip.includeShared)}
                               </span>
                             </div>
 
@@ -642,9 +655,8 @@ export function TripsModal({
                                 type="button"
                                 onClick={() => {
                                   onClearActiveTrip();
-                                  showToast(`Odznaczono szablon „${trip.name}” — pakujesz bez szablonu`);
+                                  showToast(`Odznaczono szablon „${trip.name}”`);
                                 }}
-                                title="Odznacz ten szablon (zostawia bieżącą listę rzeczy)"
                                 className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer whitespace-nowrap"
                               >
                                 Odznacz
@@ -670,7 +682,7 @@ export function TripsModal({
                             <button
                               type="button"
                               onClick={() => openEditorForTrip(trip)}
-                              title="Edytuj szablon i wybór rzeczy"
+                              title="Edytuj szablon"
                               className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-indigo-100 text-slate-500 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer"
                             >
                               <IconEdit className="w-3.5 h-3.5" />
@@ -678,7 +690,7 @@ export function TripsModal({
                             <button
                               type="button"
                               onClick={() => handleOverwriteFromCurrent(trip)}
-                              title="Nadpisz szablon bieżącym ustawieniem z głównej listy"
+                              title="Nadpisz bieżącym widokiem"
                               className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-500 hover:text-amber-700 flex items-center justify-center transition cursor-pointer"
                             >
                               <IconReset className="w-3.5 h-3.5" />
@@ -686,7 +698,7 @@ export function TripsModal({
                             <button
                               type="button"
                               onClick={() => handleCopyShareLink(trip)}
-                              title="Skopiuj link do otwarcia na innym telefonie/tablecie"
+                              title="Skopiuj link"
                               className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-500 hover:text-sky-700 flex items-center justify-center transition cursor-pointer"
                             >
                               <IconLink className="w-3.5 h-3.5" />
@@ -697,7 +709,7 @@ export function TripsModal({
                                 const copy = onDuplicateTrip(trip.id);
                                 if (copy) showToast(`Utworzono kopię „${copy.name}”`);
                               }}
-                              title="Duplikuj szablon"
+                              title="Duplikuj"
                               className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
                             >
                               <IconCopy className="w-3.5 h-3.5" />
@@ -705,7 +717,7 @@ export function TripsModal({
                             <button
                               type="button"
                               onClick={() => handleDelete(trip)}
-                              title="Usuń szablon"
+                              title="Usuń"
                               className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
                             >
                               <IconTrash className="w-3.5 h-3.5" />
@@ -720,9 +732,7 @@ export function TripsModal({
             )}
           </div>
         ) : (
-          /* EDYTOR SZABLONU — dwie czytelne zakładki: szczegóły + pełnoekranowa siatka rzeczy */
           <>
-            {/* Zakładki edytora */}
             <div className="px-5 sm:px-6 pt-3 border-b border-slate-100 bg-slate-50/70 shrink-0">
               <div className="flex items-center gap-2 -mb-px">
                 <button
@@ -753,7 +763,7 @@ export function TripsModal({
                   </span>
                   <span>Wybór rzeczy</span>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
-                    {editorIncludedCount}/{editorItems.length}
+                    {editorIncludedCount}/{editorEntries.length}
                   </span>
                 </button>
               </div>
@@ -761,16 +771,12 @@ export function TripsModal({
 
             {editorTab === 'details' ? (
               <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
-                {/* Nazwa wyjazdu + podgląd wybranej ikony */}
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
                     Nazwa wyjazdu / szablonu
                   </label>
                   <div className="flex items-center gap-2.5">
-                    <div
-                      className="w-11 h-11 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-2xl shrink-0"
-                      title="Wybrana ikona wyjazdu"
-                    >
+                    <div className="w-11 h-11 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-2xl shrink-0">
                       {icon}
                     </div>
                     <input
@@ -784,7 +790,6 @@ export function TripsModal({
                   </div>
                 </div>
 
-                {/* Wybór ikony — wszystkie ikonki w jednym równym rzędzie */}
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Ikona</label>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -806,7 +811,6 @@ export function TripsModal({
                   </div>
                 </div>
 
-                {/* Plan / itinerarium */}
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
                     Plan wyjazdu / notatki{' '}
@@ -816,12 +820,11 @@ export function TripsModal({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     rows={3}
-                    placeholder="np. 12–16 lipca, wyjazd rano autem. Dzień 1: plaża, dzień 2: rejs, zabrać krem z filtrem..."
+                    placeholder="np. 12–16 lipca, wyjazd rano autem..."
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800 text-sm leading-relaxed resize-y"
                   />
                 </div>
 
-                {/* Kategorie — czytelne zawijane chipy */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-xs font-bold uppercase text-slate-500">
@@ -859,33 +862,32 @@ export function TripsModal({
                   </div>
                 </div>
 
-                {/* Uczestnicy + wspólne (multiselect) */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                     <label className="block text-xs font-bold uppercase text-slate-500">
                       Kto jedzie / czyje rzeczy uwzględnić
                     </label>
                     <span className="text-[11px] font-semibold text-slate-400">
-                      {formatTripPersonsLabel(personIds, includeShared)}
+                      {formatTripPersonsLabel(persons, personIds, includeShared)}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
-                        setPersonIds(ALL_FAMILY_MEMBER_IDS);
+                        setPersonIds(allFamilyIds);
                         setIncludeShared(true);
                       }}
                       className={`px-3.5 py-2 rounded-2xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                        personIds.length === FAMILY_MEMBERS.length && includeShared
+                        personIds.length === familyMembers.length && includeShared
                           ? 'bg-slate-700 text-white border-slate-700 shadow-sm'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="text-base leading-none">{ALL_PERSONS.icon}</span>
-                      <span>{ALL_PERSONS.name}</span>
+                      <span className="text-base leading-none">{ALL_PERSONS_VIEW.icon}</span>
+                      <span>{ALL_PERSONS_VIEW.name}</span>
                     </button>
-                    {FAMILY_MEMBERS.map((member) => {
+                    {familyMembers.map((member) => {
                       const selected = personIds.includes(member.id);
                       return (
                         <button
@@ -919,17 +921,16 @@ export function TripsModal({
                           : 'bg-white text-slate-400 border-dashed border-slate-300 hover:text-slate-600'
                       }`}
                     >
-                      <span className="text-base leading-none">{SHARED_PERSON.icon}</span>
-                      <span>Wspólne {includeShared ? '✓' : '+'}</span>
+                      <span className="text-base leading-none">{sharedPerson.icon}</span>
+                      <span>{sharedPerson.name} {includeShared ? '✓' : '+'}</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Podsumowanie zakresu i szybkie przejście do siatki rzeczy */}
                 <div className="rounded-2xl bg-indigo-50/70 border border-indigo-100 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs text-slate-700">
                     <span className="font-bold text-indigo-900">
-                      {editorItems.length} rzeczy w zakresie tego wyjazdu
+                      {editorEntries.length} pozycji w zakresie tego wyjazdu
                     </span>
                     <span className="block text-slate-500 mt-0.5">
                       ✅ {editorIncludedCount} biorę · ⏭️ {editorSkippedCount} pominięte
@@ -945,9 +946,7 @@ export function TripsModal({
                 </div>
               </div>
             ) : (
-              /* ZAKŁADKA 2: Pełnoekranowy, czytelny wybór rzeczy z dużymi obrazkami */
               <div className="flex-1 flex flex-col min-h-0">
-                {/* Pasek filtrów przypięty u góry */}
                 <div className="px-5 sm:px-6 py-3 border-b border-slate-100 bg-white space-y-2.5 shrink-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 min-w-[200px]">
@@ -973,7 +972,7 @@ export function TripsModal({
                     <div className="flex flex-wrap gap-1">
                       {(
                         [
-                          ['all', `Wszystkie (${editorItems.length})`],
+                          ['all', `Wszystkie (${editorEntries.length})`],
                           ['included', `✅ Biorę (${editorIncludedCount})`],
                           ['skipped', `⏭️ Pominięte (${editorSkippedCount})`],
                         ] as const
@@ -1011,7 +1010,6 @@ export function TripsModal({
                     </div>
                   </div>
 
-                  {/* Szybki filtr po osobach (tylko uczestnicy wyjazdu) */}
                   {editorTripPeople.length > 1 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
@@ -1023,11 +1021,11 @@ export function TripsModal({
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                         }`}
                       >
-                        👥 Wszyscy ({editorIncludedCount}/{editorItems.length})
+                        👥 Wszyscy ({editorIncludedCount}/{editorEntries.length})
                       </button>
                       {editorTripPeople.map((person) => {
-                        const list = editorItemsByPerson.get(person.id) ?? [];
-                        const inc = list.filter((i) => !skippedSet.has(i.id)).length;
+                        const list = editorEntriesByPerson.get(person.id) ?? [];
+                        const inc = list.filter((e) => !skippedSet.has(e.relKey)).length;
                         const active = editorPersonFilter === person.id;
                         return (
                           <button
@@ -1052,16 +1050,14 @@ export function TripsModal({
                   )}
                 </div>
 
-                {/* Duża, czytelna siatka kafelków pogrupowana po osobach */}
                 <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 bg-slate-50/60 space-y-6">
-                  {groupedFilteredItems.length === 0 ? (
+                  {groupedFilteredEntries.length === 0 ? (
                     <div className="text-center py-16 text-sm text-slate-400 font-semibold">
-                      Brak rzeczy pasujących do wybranych filtrów.
+                      Brak pozycji pasujących do wybranych filtrów.
                     </div>
                   ) : (
-                    groupedFilteredItems.map(({ person, visible, totalCount, includedCount }) => (
+                    groupedFilteredEntries.map(({ person, visible, totalCount, includedCount }) => (
                       <section key={person.id} className="space-y-3">
-                        {/* Nagłówek sekcji osoby */}
                         <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
                           <div className="flex items-center gap-2">
                             <span className={`px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${person.color}`}>
@@ -1092,23 +1088,21 @@ export function TripsModal({
                           )}
                         </div>
 
-                        {/* Siatka dużych kafelków */}
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                          {visible.map((item) => {
-                            const isSkipped = skippedSet.has(item.id);
-                            const owner = personById(item.personId);
-                            const svg = item.svgKey ? SVG_DRAWINGS[item.svgKey] : undefined;
-                            const qty = getEditorItemQty(item);
+                          {visible.map((entry) => {
+                            const isSkipped = skippedSet.has(entry.relKey);
+                            const variant = resolveVariantForItem(entry.item, entry.variantId);
+                            const qty = getEditorEntryQty(entry);
                             return (
                               <div
-                                key={item.id}
+                                key={entry.relKey}
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => toggleEditorItemSkip(item.id)}
+                                onClick={() => toggleEditorEntrySkip(entry.relKey)}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' || e.key === ' ') {
                                     e.preventDefault();
-                                    toggleEditorItemSkip(item.id);
+                                    toggleEditorEntrySkip(entry.relKey);
                                   }
                                 }}
                                 className={`group relative flex flex-col rounded-2xl border-2 p-2.5 transition cursor-pointer select-none ${
@@ -1117,7 +1111,6 @@ export function TripsModal({
                                     : 'bg-white border-emerald-400 shadow-xs hover:shadow-md hover:border-emerald-500'
                                 }`}
                               >
-                                {/* Odznaka Biorę / Pominięte */}
                                 <span
                                   className={`absolute top-2 right-2 z-10 w-6 h-6 rounded-full border-2 flex items-center justify-center transition shadow-xs ${
                                     isSkipped
@@ -1128,56 +1121,41 @@ export function TripsModal({
                                   <IconCheck className="w-3.5 h-3.5" />
                                 </span>
 
-                                {/* Duży, czytelny obrazek */}
                                 <div
                                   className={`w-full h-28 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2 overflow-hidden ${
                                     isSkipped ? 'grayscale opacity-75' : ''
                                   }`}
-                                  style={!item.aiImage && owner.svgFilter ? { filter: owner.svgFilter } : undefined}
                                 >
-                                  {item.aiImage ? (
-                                    <img
-                                      src={getItemImageUrl(item.aiImage)}
-                                      alt={item.name}
-                                      className="w-full h-full object-contain"
-                                      loading="lazy"
-                                    />
-                                  ) : svg ? (
-                                    <span className="w-20 h-20 block" dangerouslySetInnerHTML={{ __html: svg }} />
-                                  ) : (
-                                    <span className="text-5xl">{item.emoji || '📦'}</span>
-                                  )}
+                                  <ItemGraphic
+                                    src={variant.src}
+                                    alt={entry.item.name}
+                                    svgFilter={person.svgFilter}
+                                    className="w-full h-full object-contain"
+                                    emojiClassName="text-5xl select-none"
+                                  />
                                 </div>
 
-                                {/* Nazwa rzeczy */}
                                 <p
                                   className={`text-xs sm:text-sm font-bold leading-snug line-clamp-2 min-h-[2.4em] ${
                                     isSkipped ? 'line-through text-slate-500' : 'text-slate-800'
                                   }`}
                                 >
-                                  {item.name}
+                                  {entry.item.name}
                                 </p>
 
-                                {/* Ilość lub przycisk Przywróć */}
                                 <div
                                   className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  {item.personId === SHARED_PERSON_ID ? (
-                                    <span className="text-[10px] font-bold text-slate-400">🧳 wspólne</span>
-                                  ) : item.isCustom ? (
-                                    <span className="text-[10px] font-bold text-indigo-500">✨ własna</span>
-                                  ) : (
-                                    <span className="text-[10px] font-bold text-slate-400">
-                                      {isSkipped ? 'Pominięte' : 'Biorę'}
-                                    </span>
-                                  )}
+                                  <span className="text-[10px] font-bold text-slate-400 truncate">
+                                    {variant.label || (isSkipped ? 'Pominięte' : 'Biorę')}
+                                  </span>
 
                                   {!isSkipped ? (
                                     <div className="flex items-center gap-1">
                                       <button
                                         type="button"
-                                        onClick={() => changeEditorItemQty(item, -1)}
+                                        onClick={() => changeEditorEntryQty(entry, -1)}
                                         className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-sm flex items-center justify-center cursor-pointer"
                                       >
                                         −
@@ -1187,7 +1165,7 @@ export function TripsModal({
                                       </span>
                                       <button
                                         type="button"
-                                        onClick={() => changeEditorItemQty(item, 1)}
+                                        onClick={() => changeEditorEntryQty(entry, 1)}
                                         className="w-7 h-7 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-black text-sm flex items-center justify-center cursor-pointer"
                                       >
                                         +
@@ -1196,7 +1174,7 @@ export function TripsModal({
                                   ) : (
                                     <button
                                       type="button"
-                                      onClick={() => toggleEditorItemSkip(item.id)}
+                                      onClick={() => toggleEditorEntrySkip(entry.relKey)}
                                       className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer"
                                     >
                                       Przywróć
@@ -1214,7 +1192,6 @@ export function TripsModal({
               </div>
             )}
 
-            {/* Stopka edytora */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 shrink-0">
               <div>
                 {editorTab === 'details' ? (
@@ -1223,7 +1200,7 @@ export function TripsModal({
                     onClick={() => setEditorTab('items')}
                     className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold rounded-xl text-xs sm:text-sm transition cursor-pointer"
                   >
-                    Wybór rzeczy ({editorIncludedCount}/{editorItems.length}) →
+                    Wybór rzeczy ({editorIncludedCount}/{editorEntries.length}) →
                   </button>
                 ) : (
                   <button

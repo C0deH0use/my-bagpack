@@ -17,16 +17,3 @@ export const CATEGORIES: Category[] = [
   { id: 'wycieczka_szkolna', name: 'Wycieczka szkolna', icon: '🎒', color: 'bg-purple-100 text-purple-800 border-purple-300' },
   { id: 'spacer', name: 'Spacer', icon: '🌳', color: 'bg-lime-100 text-lime-800 border-lime-300' },
 ];
-
-/**
- * "Wszystkie przedmioty" — to NIE jest kategoria, tylko baza/przestrzeń
- * ze wszystkimi stworzonymi rzeczami. Wyświetlana osobno, obok kategorii.
- */
-export const ALL_CATEGORY_ID = 'all';
-
-export const ALL_CATEGORY: Category = {
-  id: ALL_CATEGORY_ID,
-  name: 'Wszystkie przedmioty',
-  icon: '🗄️',
-  color: 'bg-slate-700 text-white border-slate-700',
-};

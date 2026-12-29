@@ -1,23 +1,17 @@
-import type { PackingItem, TripPreset } from '../types';
-import { normalizeItems } from './items';
-import { normalizeTrips } from './trips';
-
-/**
- * Pamięć w chmurze = tajny GitHub Gist z plikiem `moj-plecaczek.json`.
- * Gist automatycznie zapamiętuje WSZYSTKIE swoje wersje,
- * więc dostajemy historię listy za darmo.
- *
- * Token trzymamy tylko w localStorage tej przeglądarki —
- * nigdy nie trafia do kodu strony.
- */
+import type { CatalogItem, ItemAssignment, Person, TripPreset } from '../domain/entities';
+import { DEFAULT_PERSONS } from '../data/persons';
+import { normalizeAssignments } from '../domain/services/assignmentService';
+import { normalizeCatalogItems } from '../domain/services/catalogService';
+import { normalizePersons } from '../domain/services/personService';
+import { normalizeTrips } from '../domain/services/tripService';
 
 const GIST_FILENAME = 'moj-plecaczek.json';
 const TOKEN_KEY = 'mpc_gh_token';
 const GIST_ID_KEY = 'mpc_gist_id';
 const UPDATED_KEY = 'mpc_updated_at';
 
-/** Wersja formatu danych; zmieniamy przy niekompatybilnych zmianach modelu. */
-const SCHEMA_VERSION = 2;
+/** Wersja formatu danych relacyjnych (bez migracji ze starszych wersji). */
+export const SCHEMA_VERSION = 3;
 
 const API = 'https://api.github.com';
 
@@ -28,20 +22,23 @@ export interface GistRevision {
 }
 
 export interface CloudData {
-  items: PackingItem[];
-  customItems?: PackingItem[];
+  persons: Person[];
+  items: CatalogItem[];
+  deletedItemIds?: string[];
+  assignments: ItemAssignment[];
   trips?: TripPreset[];
   updatedAt: string;
 }
 
 interface CloudPayload {
   app: string;
-  schema?: number;
+  schema: number;
   updatedAt: string;
-  items: PackingItem[];
-  /** Własne rzeczy użytkownika — trwale oddzielone od katalogu domyślnego */
-  customItems?: PackingItem[];
-  /** Zapisane szablony / plany wyjazdów */
+  persons: Person[];
+  items: CatalogItem[];
+  customItems?: CatalogItem[];
+  deletedItemIds?: string[];
+  assignments: ItemAssignment[];
   trips?: TripPreset[];
 }
 
@@ -60,10 +57,6 @@ interface GistListItem {
   files?: Record<string, unknown>;
 }
 
-/**
- * Szuka na koncie GitHub chmurki z naszym plikiem.
- * Dzięki temu wystarczy sam token — bez przepisywania żadnych ID.
- */
 export async function findExistingGistId(): Promise<string> {
   const gists = await ghFetch<GistListItem[]>('/gists?per_page=100');
   const found = gists.find((g) => g.files && GIST_FILENAME in g.files);
@@ -125,51 +118,51 @@ async function ghFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-/**
- * Trwale usuwa Gist z konta GitHub i czyści lokalne dane połączenia.
- */
 export async function deleteCloudGist(): Promise<void> {
   const gistId = getGistId();
   if (!gistId) return;
   try {
-    await ghFetch<void>(`/gists/${gistId}`, {
-      method: 'DELETE',
-    });
+    await ghFetch<void>(`/gists/${gistId}`, { method: 'DELETE' });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (!msg.includes('404')) {
-      throw e;
-    }
+    if (!msg.includes('404')) throw e;
   } finally {
     clearCloudCredentials();
   }
 }
 
-function buildPayload(
-  items: PackingItem[],
-  customItems?: PackingItem[],
-  trips?: TripPreset[],
-): string {
+function buildPayload(data: {
+  persons: Person[];
+  items: CatalogItem[];
+  deletedItemIds?: string[];
+  assignments: ItemAssignment[];
+  trips?: TripPreset[];
+}): string {
   const updatedAt = new Date().toISOString();
   setLocalUpdatedAt(updatedAt);
   const payload: CloudPayload = {
     app: 'Mój Plecaczek',
     schema: SCHEMA_VERSION,
     updatedAt,
-    items,
-    ...(customItems ? { customItems } : {}),
-    ...(trips ? { trips } : {}),
+    persons: data.persons,
+    items: data.items,
+    ...(data.deletedItemIds && data.deletedItemIds.length > 0
+      ? { deletedItemIds: data.deletedItemIds }
+      : {}),
+    assignments: data.assignments,
+    ...(data.trips ? { trips: data.trips } : {}),
   };
   return JSON.stringify(payload, null, 2);
 }
 
-/** Zapisuje listę, własne rzeczy i szablony wyjazdów w chmurze; przy pierwszym zapisie tworzy nową chmurkę. */
-export async function pushItemsToCloud(
-  items: PackingItem[],
-  customItems?: PackingItem[],
-  trips?: TripPreset[],
-): Promise<void> {
-  const content = buildPayload(items, customItems, trips);
+export async function pushStateToCloud(data: {
+  persons: Person[];
+  items: CatalogItem[];
+  deletedItemIds?: string[];
+  assignments: ItemAssignment[];
+  trips?: TripPreset[];
+}): Promise<void> {
+  const content = buildPayload(data);
   const gistId = getGistId();
 
   if (!gistId) {
@@ -191,57 +184,65 @@ export async function pushItemsToCloud(
   });
 }
 
+function parseCloudPayload(rawContent: string): CloudData | null {
+  const data = JSON.parse(rawContent) as Partial<CloudPayload>;
+  if (data.schema !== SCHEMA_VERSION) return null;
+  if (!Array.isArray(data.items) || !Array.isArray(data.assignments)) return null;
+
+  const persons = normalizePersons(data.persons, DEFAULT_PERSONS);
+  const baseItems = normalizeCatalogItems(data.items);
+  const legacyCustom = Array.isArray(data.customItems) ? normalizeCatalogItems(data.customItems) : [];
+  const mergedMap = new Map(baseItems.map((i) => [i.id, i]));
+  for (const item of legacyCustom) {
+    if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
+  }
+
+  const deletedItemIds = Array.isArray(data.deletedItemIds)
+    ? [...new Set(data.deletedItemIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))]
+    : undefined;
+
+  return {
+    persons,
+    items: [...mergedMap.values()],
+    ...(deletedItemIds ? { deletedItemIds } : {}),
+    assignments: normalizeAssignments(data.assignments),
+    trips: Array.isArray(data.trips) ? normalizeTrips(data.trips, persons) : undefined,
+    updatedAt: data.updatedAt ?? new Date().toISOString(),
+  };
+}
+
 /**
- * Pobiera dane z chmury, ale tylko jeśli są NOWSZE niż lokalne
- * i zapisane w aktualnym formacie danych (schema).
- * Zwraca null, gdy lokalna wersja jest aktualniejsza, chmurka jest pusta
- * albo ma stary format — wtedy najbliższy zapis nadpisze chmurkę.
+ * Pobiera dane z chmury wyłącznie dla aktualnego formatu (schema 3)
+ * i gdy wersja zdalna jest nowsza niż lokalna.
  */
-export async function pullItemsFromCloud(): Promise<CloudData | null> {
+export async function pullStateFromCloud(): Promise<CloudData | null> {
   const gist = await ghFetch<GistResponse>(`/gists/${getGistId()}`);
   const file = gist.files?.[GIST_FILENAME];
   if (!file?.content) return null;
 
-  const data = JSON.parse(file.content) as Partial<CloudPayload>;
-  if (!Array.isArray(data.items)) return null;
-  if (data.schema !== SCHEMA_VERSION) return null;
+  const parsed = parseCloudPayload(file.content);
+  if (!parsed) return null;
 
-  const remoteAt = data.updatedAt ?? '';
-  if (remoteAt && remoteAt > getLocalUpdatedAt()) {
-    setLocalUpdatedAt(remoteAt);
-    return {
-      items: normalizeItems(data.items),
-      customItems: Array.isArray(data.customItems)
-        ? normalizeItems(data.customItems).map((i) => ({ ...i, isCustom: true }))
-        : undefined,
-      trips: Array.isArray(data.trips) ? normalizeTrips(data.trips) : undefined,
-      updatedAt: remoteAt,
-    };
+  if (parsed.updatedAt > getLocalUpdatedAt()) {
+    setLocalUpdatedAt(parsed.updatedAt);
+    return parsed;
   }
   return null;
 }
 
-/** Historia wersji chmurki (najnowsza pierwsza). */
 export async function fetchCloudHistory(): Promise<GistRevision[]> {
   const gist = await ghFetch<GistResponse>(`/gists/${getGistId()}`);
   return gist.history ?? [];
 }
 
-/** Pobiera rzeczy (oraz własne rzeczy i szablony, jeśli istnieją) z konkretnej wersji chmurki. */
-export async function fetchRevisionItems(versionSha: string): Promise<CloudData> {
+export async function fetchRevisionState(versionSha: string): Promise<CloudData> {
   const rev = await ghFetch<GistResponse>(`/gists/${getGistId()}/${versionSha}`);
   const file = rev.files?.[GIST_FILENAME];
   if (!file?.content) throw new Error('brak danych w tej wersji');
 
-  const data = JSON.parse(file.content) as Partial<CloudPayload>;
-  if (!Array.isArray(data.items)) throw new Error('brak danych w tej wersji');
-
-  return {
-    items: normalizeItems(data.items),
-    customItems: Array.isArray(data.customItems)
-      ? normalizeItems(data.customItems).map((i) => ({ ...i, isCustom: true }))
-      : undefined,
-    trips: Array.isArray(data.trips) ? normalizeTrips(data.trips) : undefined,
-    updatedAt: data.updatedAt ?? new Date().toISOString(),
-  };
+  const parsed = parseCloudPayload(file.content);
+  if (!parsed) {
+    throw new Error('ta wersja pochodzi sprzed zmiany struktury (schema < 3) i nie może zostać przywrócona');
+  }
+  return parsed;
 }

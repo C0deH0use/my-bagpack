@@ -1,0 +1,1876 @@
+[
+  {
+    "id": "1",
+    "name": "AirTag do bagażu rejestrowanego",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/airtag_bagaz.png"
+      }
+    ]
+  },
+  {
+    "id": "37",
+    "name": "Bagażnik do sakw",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🚲"
+      }
+    ]
+  },
+  {
+    "id": "bandaze",
+    "name": "Bandaże",
+    "defaultVariantId": "rolka",
+    "variants": [
+      {
+        "id": "rolka",
+        "label": "Bandaże",
+        "src": "/items/bandaze.jpg"
+      },
+      {
+        "id": "kompres",
+        "label": "Kompres gazowy",
+        "src": "/items/bandaz_kompres.jpg"
+      },
+      {
+        "id": "elastyczny",
+        "label": "Bandaż elastyczny",
+        "src": "/items/bandaz_elastyczny.jpg"
+      }
+    ]
+  },
+  {
+    "id": "238",
+    "name": "Baterie AA/AAA",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/baterie_aa_aaa.jpg"
+      }
+    ]
+  },
+  {
+    "id": "234",
+    "name": "BBox",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/bbox.jpg"
+      }
+    ]
+  },
+  {
+    "id": "bidon",
+    "name": "Bidon",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Bidon",
+        "src": "/items/bidon.jpg"
+      }
+    ]
+  },
+  {
+    "id": "biustonosz",
+    "name": "Biustonosz",
+    "defaultVariantId": "komfortowy",
+    "variants": [
+      {
+        "id": "komfortowy",
+        "label": "Komfortowy",
+        "src": "/items/biustonosz.jpg"
+      },
+      {
+        "id": "sportowy",
+        "label": "Sportowy",
+        "src": "svg:biustonosz_sportowy"
+      },
+      {
+        "id": "koronkowy",
+        "label": "Koronkowy",
+        "src": "svg:biustonosz_koronkowy"
+      }
+    ]
+  },
+  {
+    "id": "97",
+    "name": "Blok rysunkowy / Kolorowanka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/blok_rysunkowy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "39",
+    "name": "Blokada rowerowa",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🔒"
+      }
+    ]
+  },
+  {
+    "id": "bluza",
+    "name": "Bluza",
+    "defaultVariantId": "kaptur",
+    "variants": [
+      {
+        "id": "kaptur",
+        "label": "Z kapturem",
+        "src": "/items/bluza_kaptur_marek.jpg"
+      },
+      {
+        "id": "marek",
+        "label": "Męska",
+        "src": "/items/bluza_marek.jpg"
+      },
+      {
+        "id": "aga",
+        "label": "Damska",
+        "src": "/items/bluza_aga.jpg"
+      },
+      {
+        "id": "rozpinana",
+        "label": "Rozpinana",
+        "src": "/items/bluza.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziecięca",
+        "src": "/items/bluza_ania.jpg"
+      },
+      {
+        "id": "tymek",
+        "label": "Niemowlęca",
+        "src": "/items/bluza_tymek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "149",
+    "name": "Body",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/body_tymek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "231",
+    "name": "Botki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/botki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "233",
+    "name": "Butelka do mleka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/butelka_mleka.jpg"
+      }
+    ]
+  },
+  {
+    "id": "228",
+    "name": "Buty eleganckie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/buty_eleganckie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "buty_trekkingowe",
+    "name": "Buty trekkingowe",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Buty trekkingowe",
+        "src": "/items/buty_trekkingowe.jpg"
+      }
+    ]
+  },
+  {
+    "id": "buty_zimowe",
+    "name": "Buty zimowe",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Buty zimowe",
+        "src": "/items/buty_zimowe.jpg"
+      }
+    ]
+  },
+  {
+    "id": "150",
+    "name": "Chusta",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧣"
+      }
+    ]
+  },
+  {
+    "id": "102",
+    "name": "Ciepłe spodnie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/cieple_spodnie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "czapka_daszek",
+    "name": "Czapka z daszkiem",
+    "defaultVariantId": "klasyczna",
+    "variants": [
+      {
+        "id": "klasyczna",
+        "label": "Klasyczna",
+        "src": "/items/czapka_daszek.jpg"
+      },
+      {
+        "id": "v2",
+        "label": "Wariant 2",
+        "src": "/items/czapka_daszek_v2.jpg"
+      }
+    ]
+  },
+  {
+    "id": "czepek",
+    "name": "Czepek",
+    "defaultVariantId": "sportowy",
+    "variants": [
+      {
+        "id": "sportowy",
+        "label": "Sportowy",
+        "src": "/items/czepek_sportowy.jpg"
+      },
+      {
+        "id": "rozowy",
+        "label": "Różowy",
+        "src": "/items/czepek_rozowy.jpg"
+      },
+      {
+        "id": "blekitny",
+        "label": "Błękitny",
+        "src": "/items/czepek_blekitny.jpg"
+      }
+    ]
+  },
+  {
+    "id": "44",
+    "name": "Dętki rowerowe x2",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🛞"
+      }
+    ]
+  },
+  {
+    "id": "dokumenty",
+    "name": "Dokumenty",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Dokumenty",
+        "src": "emoji:🛂"
+      }
+    ]
+  },
+  {
+    "id": "151",
+    "name": "Espumisan",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:💊"
+      }
+    ]
+  },
+  {
+    "id": "227",
+    "name": "Garnitur",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/garnitur.jpg"
+      }
+    ]
+  },
+  {
+    "id": "3",
+    "name": "Gąbka i płyn do mycia naczyń",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧽"
+      }
+    ]
+  },
+  {
+    "id": "105",
+    "name": "Gruba czapka zimowa",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/gruba_czapka_zima.jpg"
+      }
+    ]
+  },
+  {
+    "id": "4",
+    "name": "Gry karciane",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🃏"
+      }
+    ]
+  },
+  {
+    "id": "5",
+    "name": "Grzebień",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/grzebien.jpg"
+      }
+    ]
+  },
+  {
+    "id": "46",
+    "name": "Guma/spodenki windstopper",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/guma_narciarska_marek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "107",
+    "name": "Gumki do włosów",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:gumki_wlosow"
+      }
+    ]
+  },
+  {
+    "id": "klapki",
+    "name": "Japonki / Klapki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Klapki",
+        "src": "/items/klapki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "jedzenie_na_podroz",
+    "name": "Jedzenie na podróż",
+    "defaultVariantId": "aga",
+    "variants": [
+      {
+        "id": "aga",
+        "label": "Wariant Aga",
+        "src": "/items/jedzenie_na_podroz_custom_1798113798920.jpg"
+      },
+      {
+        "id": "marek",
+        "label": "Wariant Marek",
+        "src": "/items/jedzenie_na_podroz_custom_1798113820003.jpg"
+      },
+      {
+        "id": "tymek",
+        "label": "Wariant Tymek",
+        "src": "/items/jedzenie_na_podroz_custom_1798113844081.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Wariant Ania",
+        "src": "/items/jedzenie_na_podroz_custom_1798114615324.jpg"
+      }
+    ]
+  },
+  {
+    "id": "179",
+    "name": "Kabel USB-C (w oplocie)",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/kabel_usbc.jpg"
+      }
+    ]
+  },
+  {
+    "id": "kapcie",
+    "name": "Kapcie",
+    "defaultVariantId": "dzieciece",
+    "variants": [
+      {
+        "id": "dzieciece",
+        "label": "Dziecięce",
+        "src": "/items/kapcie.jpg"
+      },
+      {
+        "id": "dorosli",
+        "label": "Dla dorosłych",
+        "src": "/items/kapcie_dorosli.jpg"
+      }
+    ]
+  },
+  {
+    "id": "6",
+    "name": "Kapsułki do zmywarki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:kapsulki_zmywarka"
+      }
+    ]
+  },
+  {
+    "id": "karta_ekuz",
+    "name": "Karta EKUZ",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Karta EKUZ",
+        "src": "emoji:💳"
+      }
+    ]
+  },
+  {
+    "id": "49",
+    "name": "Kawa",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:☕"
+      }
+    ]
+  },
+  {
+    "id": "koc",
+    "name": "Koc",
+    "defaultVariantId": "czarny",
+    "variants": [
+      {
+        "id": "czarny",
+        "label": "Czarny polarowy",
+        "src": "/items/koc_czarny.jpg"
+      },
+      {
+        "id": "plazowy",
+        "label": "Plażowy",
+        "src": "/items/koc_plazowy.jpg"
+      },
+      {
+        "id": "niemowlecy",
+        "label": "Niemowlęcy ażurowy",
+        "src": "/items/kocyk_tymek.jpg"
+      },
+      {
+        "id": "pleciony",
+        "label": "Pleciony",
+        "src": "/items/koc_pleciony.jpg"
+      },
+      {
+        "id": "turystyczny",
+        "label": "Turystyczny",
+        "src": "/items/koc_turystyczny.jpg"
+      }
+    ]
+  },
+  {
+    "id": "kombinezon",
+    "name": "Kombinezon",
+    "defaultVariantId": "batman",
+    "variants": [
+      {
+        "id": "batman",
+        "label": "Batman",
+        "src": "/items/kombinezon_batman.jpg"
+      },
+      {
+        "id": "mis",
+        "label": "Z uszkami misia",
+        "src": "/items/kombinezon_mis.jpg"
+      },
+      {
+        "id": "pikowany",
+        "label": "Pikowany",
+        "src": "/items/kombinezon_pikowany.jpg"
+      }
+    ]
+  },
+  {
+    "id": "koszula",
+    "name": "Koszula",
+    "defaultVariantId": "biala",
+    "variants": [
+      {
+        "id": "biala",
+        "label": "Biała",
+        "src": "/items/koszula_biala.jpg"
+      },
+      {
+        "id": "czarna",
+        "label": "Czarna",
+        "src": "/items/koszula_czarna.jpg"
+      },
+      {
+        "id": "kolor",
+        "label": "Kolor",
+        "src": "/items/koszula_kolor.jpg"
+      }
+    ]
+  },
+  {
+    "id": "112",
+    "name": "Koszulka (T-shirt)",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/koszulka_tshirt.jpg"
+      }
+    ]
+  },
+  {
+    "id": "113",
+    "name": "Koszulka długi rękaw",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/koszulka_longsleeve.jpg"
+      }
+    ]
+  },
+  {
+    "id": "230",
+    "name": "Kozaki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/kozaki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "114",
+    "name": "Kółko do pływania",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🛟"
+      }
+    ]
+  },
+  {
+    "id": "custom-1798398801785",
+    "name": "Krawat",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Krawat",
+        "src": "/items/krawat_custom_1798398801785.jpg"
+      }
+    ]
+  },
+  {
+    "id": "115",
+    "name": "Kredki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/kredki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "krem_opalanie",
+    "name": "Krem do opalania (SPF 50)",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Krem SPF 50",
+        "src": "/items/krem_opalanie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "kurtka",
+    "name": "Kurtka",
+    "defaultVariantId": "marek",
+    "variants": [
+      {
+        "id": "marek",
+        "label": "Puchowa męska",
+        "src": "/items/kurtka_marek.jpg"
+      },
+      {
+        "id": "klasyczna",
+        "label": "Damska",
+        "src": "emoji:🧥"
+      }
+    ]
+  },
+  {
+    "id": "kurtka_przeciwdeszczowa",
+    "name": "Kurtka / Płaszcz przeciwdeszczowy",
+    "defaultVariantId": "oliwkowa",
+    "variants": [
+      {
+        "id": "oliwkowa",
+        "label": "Poncho oliwkowe",
+        "src": "/items/peleryna_oliwkowa.jpg"
+      },
+      {
+        "id": "zolta",
+        "label": "Płaszcz żółty",
+        "src": "/items/peleryna_zolta.jpg"
+      },
+      {
+        "id": "przezroczysta",
+        "label": "Peleryna przezroczysta",
+        "src": "/items/peleryna_przezroczysta.jpg"
+      },
+      {
+        "id": "dziecieca",
+        "label": "Kurtka dziecięca",
+        "src": "/items/kurtka_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "kurtka_narciarska",
+    "name": "Kurtka narciarska",
+    "defaultVariantId": "marek",
+    "variants": [
+      {
+        "id": "marek",
+        "label": "Męska",
+        "src": "/items/kurtka_narciarska_marek.jpg"
+      },
+      {
+        "id": "aga",
+        "label": "Damska",
+        "src": "/items/kurtka_narciarska_aga.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziewczęca",
+        "src": "/items/kurtka_narciarska_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "lampka",
+    "name": "Lampka",
+    "defaultVariantId": "czolowka",
+    "variants": [
+      {
+        "id": "czolowka",
+        "label": "Czołówka",
+        "src": "/items/lampka_czolowka.jpg"
+      },
+      {
+        "id": "kempingowa",
+        "label": "Kempingowa",
+        "src": "/items/lampka_kempingowa.jpg"
+      },
+      {
+        "id": "latarka",
+        "label": "Latarka",
+        "src": "/items/lampka_latarka.jpg"
+      }
+    ]
+  },
+  {
+    "id": "120",
+    "name": "Latawiec",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🪁"
+      }
+    ]
+  },
+  {
+    "id": "lekarstwa",
+    "name": "Lekarstwa",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Lekarstwa",
+        "src": "/items/lekarstwa.jpg"
+      }
+    ]
+  },
+  {
+    "id": "lekarstwo_tarczyca",
+    "name": "Lekarstwo - tarczyca",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Lekarstwo",
+        "src": "emoji:💊"
+      }
+    ]
+  },
+  {
+    "id": "237",
+    "name": "Loki-toki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/loki_toki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "56",
+    "name": "Lornetka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🔭"
+      }
+    ]
+  },
+  {
+    "id": "239",
+    "name": "Ładowarka do baterii AA/AAA",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/ladowarka_baterii.jpg"
+      }
+    ]
+  },
+  {
+    "id": "57",
+    "name": "Ładowarka indukcyjna Apple Watch",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/ladowarka_apple_watch.jpg"
+      }
+    ]
+  },
+  {
+    "id": "ladowarka_usbc",
+    "name": "Ładowarka USB-C",
+    "defaultVariantId": "standard",
+    "variants": [
+      {
+        "id": "standard",
+        "label": "Standardowa",
+        "src": "/items/ladowarka_usbc.jpg"
+      },
+      {
+        "id": "gan",
+        "label": "Wieloportowa GaN",
+        "src": "/items/ladowarka_usbc_gan.jpg"
+      }
+    ]
+  },
+  {
+    "id": "58",
+    "name": "Łańcuchy samochodowe",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:⛓️"
+      }
+    ]
+  },
+  {
+    "id": "majtki",
+    "name": "Majtki",
+    "defaultVariantId": "marek",
+    "variants": [
+      {
+        "id": "marek",
+        "label": "Bokserki",
+        "src": "/items/majtki_marek.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziecięce",
+        "src": "/items/majtki_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "226",
+    "name": "Marynarka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/marynarka.jpg"
+      }
+    ]
+  },
+  {
+    "id": "13",
+    "name": "Maski do nurkowania",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/maska_nurkowanie.png"
+      }
+    ]
+  },
+  {
+    "id": "14",
+    "name": "Menażka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/menazka.jpg"
+      }
+    ]
+  },
+  {
+    "id": "154",
+    "name": "Mokre chusteczki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧻"
+      }
+    ]
+  },
+  {
+    "id": "15",
+    "name": "Namiot duży",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:⛺"
+      }
+    ]
+  },
+  {
+    "id": "60",
+    "name": "Nerka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:👝"
+      }
+    ]
+  },
+  {
+    "id": "16",
+    "name": "Nożyczki do paznokci",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:✂️"
+      }
+    ]
+  },
+  {
+    "id": "odziez_termiczna",
+    "name": "Odzież termiczna",
+    "defaultVariantId": "marek",
+    "variants": [
+      {
+        "id": "marek",
+        "label": "Męska",
+        "src": "/items/odziez_termiczna_marek.jpg"
+      },
+      {
+        "id": "aga",
+        "label": "Damska",
+        "src": "/items/odziez_termiczna_aga.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziewczęca",
+        "src": "/items/odziez_termiczna_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "123",
+    "name": "Okularki do pływania",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/okularki_plywanie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "okulary_sloneczne",
+    "name": "Okulary przeciwsłoneczne",
+    "defaultVariantId": "wektor",
+    "variants": [
+      {
+        "id": "wektor",
+        "label": "Klasyczne",
+        "src": "svg:okulary"
+      },
+      {
+        "id": "aga",
+        "label": "Prostokątne",
+        "src": "/items/okulary_aga.jpg"
+      }
+    ]
+  },
+  {
+    "id": "otwieracz_do_wina",
+    "name": "Otwieracz do wina / Korkociąg",
+    "defaultVariantId": "trybuszon",
+    "variants": [
+      {
+        "id": "trybuszon",
+        "label": "Trybuszon",
+        "src": "/items/otwieracz_do_wina.jpg"
+      },
+      {
+        "id": "motylkowy",
+        "label": "Motylkowy",
+        "src": "/items/korkociag_motylkowy.jpg"
+      },
+      {
+        "id": "drewniany",
+        "label": "Drewniany",
+        "src": "/items/korkociag_drewniany.jpg"
+      },
+      {
+        "id": "kelnerski",
+        "label": "Kelnerski",
+        "src": "/items/korkociag_kelnerski.jpg"
+      }
+    ]
+  },
+  {
+    "id": "155",
+    "name": "Pajacyki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/pajacyk.jpg"
+      }
+    ]
+  },
+  {
+    "id": "custom-1798113989366",
+    "name": "Pasek do spodni",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Pasek do spodni",
+        "src": "/items/pasek_do_spodni_custom_1798113989366.jpg"
+      }
+    ]
+  },
+  {
+    "id": "pasta_do_zebow",
+    "name": "Pasta do zębów",
+    "defaultVariantId": "pasty",
+    "variants": [
+      {
+        "id": "pasty",
+        "label": "Pasty",
+        "src": "/items/szczoteczki_pasty.jpg"
+      },
+      {
+        "id": "etui",
+        "label": "W etui podróżnym",
+        "src": "/items/szczoteczki_pasty_etui.jpg"
+      },
+      {
+        "id": "kubek",
+        "label": "W kubku",
+        "src": "/items/szczoteczki_pasty_kubek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "perfumy",
+    "name": "Perfumy",
+    "defaultVariantId": "meskie",
+    "variants": [
+      {
+        "id": "meskie",
+        "label": "Męskie",
+        "src": "svg:perfumy_meskie"
+      },
+      {
+        "id": "damskie",
+        "label": "Damskie",
+        "src": "svg:perfumy"
+      }
+    ]
+  },
+  {
+    "id": "156",
+    "name": "Pieluchy",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/pieluchy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "157",
+    "name": "Pieluchy tetra",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/pielucha_tetra.jpg"
+      }
+    ]
+  },
+  {
+    "id": "19",
+    "name": "Piłeczka do rzucania",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🥎"
+      }
+    ]
+  },
+  {
+    "id": "custom-1798003980929",
+    "name": "Piłka do usypiania",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Piłka do usypiania",
+        "src": "/items/pilka_do_usypiania_custom_1798003980929.jpg"
+      }
+    ]
+  },
+  {
+    "id": "127",
+    "name": "Piórnik",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/piornik.jpg"
+      }
+    ]
+  },
+  {
+    "id": "128",
+    "name": "Piżamka do spania",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/pizama_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "20",
+    "name": "Plastry",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🩹"
+      }
+    ]
+  },
+  {
+    "id": "242",
+    "name": "Płaszcz",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/plaszcz_marek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "158",
+    "name": "Płyn do kąpieli",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🛁"
+      }
+    ]
+  },
+  {
+    "id": "159",
+    "name": "Podkłady",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧻"
+      }
+    ]
+  },
+  {
+    "id": "64",
+    "name": "Pokrowiec + Narty",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🎿"
+      }
+    ]
+  },
+  {
+    "id": "129",
+    "name": "Polary",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/polar.jpg"
+      }
+    ]
+  },
+  {
+    "id": "130",
+    "name": "Pomadka ochronna",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/pomadka.jpg"
+      }
+    ]
+  },
+  {
+    "id": "21",
+    "name": "Powerbank",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🔋"
+      }
+    ]
+  },
+  {
+    "id": "23",
+    "name": "Przedłużacz",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🔌"
+      }
+    ]
+  },
+  {
+    "id": "131",
+    "name": "Przekąski",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:przekaski"
+      }
+    ]
+  },
+  {
+    "id": "24",
+    "name": "Prześcieradło",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🛏️"
+      }
+    ]
+  },
+  {
+    "id": "25",
+    "name": "Repelent na komary",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🦟"
+      }
+    ]
+  },
+  {
+    "id": "recznik",
+    "name": "Ręcznik",
+    "defaultVariantId": "plazowy",
+    "variants": [
+      {
+        "id": "plazowy",
+        "label": "Plażowy",
+        "src": "/items/recznik_plazowy.jpg"
+      },
+      {
+        "id": "frotte",
+        "label": "Frotte",
+        "src": "/items/recznik_frotte.jpg"
+      },
+      {
+        "id": "mikrofibra",
+        "label": "Mikrofibra",
+        "src": "/items/recznik_mikrofibra.jpg"
+      },
+      {
+        "id": "kaptur",
+        "label": "Z kapturem (ponczo)",
+        "src": "/items/recznik_kaptur.jpg"
+      },
+      {
+        "id": "klasyczny",
+        "label": "Klasyczny",
+        "src": "/items/recznik.jpg"
+      }
+    ]
+  },
+  {
+    "id": "133",
+    "name": "Rękawiczki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:rekawiczki"
+      }
+    ]
+  },
+  {
+    "id": "rekawiczki_narciarskie",
+    "name": "Rękawiczki narciarskie",
+    "defaultVariantId": "marek",
+    "variants": [
+      {
+        "id": "marek",
+        "label": "Męskie",
+        "src": "/items/rekawiczki_narciarskie_marek.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziecięce",
+        "src": "/items/rekawiczki_narciarskie_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "rekawiczki_rowerowe",
+    "name": "Rękawiczki rowerowe",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Rękawiczki rowerowe",
+        "src": "/items/rekawiczki_rowerowe.jpg"
+      }
+    ]
+  },
+  {
+    "id": "236",
+    "name": "Rożek niemowlęcy",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/rozek_niemowlecy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "68",
+    "name": "Sakwa",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🎒"
+      }
+    ]
+  },
+  {
+    "id": "26",
+    "name": "Scyzoryk",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/scyzoryk.jpg"
+      }
+    ]
+  },
+  {
+    "id": "skarpetki",
+    "name": "Skarpetki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Skarpetki",
+        "src": "/items/skarpetki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "70",
+    "name": "Skarpety grube/długie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧦"
+      }
+    ]
+  },
+  {
+    "id": "skarpety_narciarskie",
+    "name": "Skarpety narciarskie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Skarpety narciarskie",
+        "src": "/items/skarpety_narciarskie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "72",
+    "name": "Skrzynia z narzędziami",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧰"
+      }
+    ]
+  },
+  {
+    "id": "232",
+    "name": "Smoczek",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/smoczek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "softshell",
+    "name": "Softshell",
+    "defaultVariantId": "grafitowy",
+    "variants": [
+      {
+        "id": "grafitowy",
+        "label": "Grafitowy",
+        "src": "/items/softshell_grafitowy.jpg"
+      },
+      {
+        "id": "koralowy",
+        "label": "Koralowy",
+        "src": "/items/softshell_koralowy.jpg"
+      },
+      {
+        "id": "turkusowy",
+        "label": "Turkusowy",
+        "src": "/items/softshell_turkusowy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "27",
+    "name": "Sól, pieprz i przyprawy",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧂"
+      }
+    ]
+  },
+  {
+    "id": "138",
+    "name": "Spinki do włosów",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:spinki_wlosow"
+      }
+    ]
+  },
+  {
+    "id": "73",
+    "name": "Spodenki boardshort",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🩳"
+      }
+    ]
+  },
+  {
+    "id": "139",
+    "name": "Spodnie długie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/spodnie_dlugie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "custom-1798007767915",
+    "name": "Spodnie dresowe",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Spodnie dresowe",
+        "src": "/items/spodnie_dresowe_custom_1798007767915.jpg"
+      }
+    ]
+  },
+  {
+    "id": "140",
+    "name": "Spodnie krótkie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/spodnie_krotkie.jpg"
+      }
+    ]
+  },
+  {
+    "id": "spodniczka",
+    "name": "Spódniczka",
+    "defaultVariantId": "aga",
+    "variants": [
+      {
+        "id": "aga",
+        "label": "Damska",
+        "src": "/items/spodniczka_aga.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziewczęca",
+        "src": "/items/spodniczka_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "stroj_kapielowy",
+    "name": "Strój kąpielowy / Kąpielówki",
+    "defaultVariantId": "kapielowki",
+    "variants": [
+      {
+        "id": "kapielowki",
+        "label": "Kąpielówki",
+        "src": "/items/kapielowki_marek.jpg"
+      },
+      {
+        "id": "stroj",
+        "label": "Strój kąpielowy",
+        "src": "svg:stroje_kapielowe"
+      }
+    ]
+  },
+  {
+    "id": "sukienka",
+    "name": "Sukienka",
+    "defaultVariantId": "aga",
+    "variants": [
+      {
+        "id": "aga",
+        "label": "Damska",
+        "src": "/items/sukienka_aga.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dziewczęca",
+        "src": "/items/sukienka_ania.jpg"
+      }
+    ]
+  },
+  {
+    "id": "sweter",
+    "name": "Sweter",
+    "defaultVariantId": "marek",
+    "variants": [
+      {
+        "id": "marek",
+        "label": "Męski",
+        "src": "/items/sweter_marek.jpg"
+      },
+      {
+        "id": "ania",
+        "label": "Dzianinowy",
+        "src": "/items/sweter.jpg"
+      }
+    ]
+  },
+  {
+    "id": "szalik_komin",
+    "name": "Szalik / Komin",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Szalik / Komin",
+        "src": "/items/szalik_komin.jpg"
+      }
+    ]
+  },
+  {
+    "id": "28",
+    "name": "Szampon",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧴"
+      }
+    ]
+  },
+  {
+    "id": "szczoteczka_elektryczna",
+    "name": "Szczoteczka do zębów elektryczna",
+    "defaultVariantId": "dorosla",
+    "variants": [
+      {
+        "id": "dorosla",
+        "label": "Dla dorosłych",
+        "src": "/items/szczoteczka_elektryczna.jpg"
+      },
+      {
+        "id": "dziecieca",
+        "label": "Dziecięca",
+        "src": "/items/szczoteczka_dziecieca.jpg"
+      }
+    ]
+  },
+  {
+    "id": "145",
+    "name": "Szczotka do włosów",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/szczotka_wlosow.jpg"
+      }
+    ]
+  },
+  {
+    "id": "210",
+    "name": "Szlafrok - tygrysek",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/szlafrok_tygrysek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "229",
+    "name": "Szpilki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/szpilki.jpg"
+      }
+    ]
+  },
+  {
+    "id": "235",
+    "name": "Śliniaczek",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/sliniaczek.jpg"
+      }
+    ]
+  },
+  {
+    "id": "spiwor",
+    "name": "Śpiwór",
+    "defaultVariantId": "mumia",
+    "variants": [
+      {
+        "id": "mumia",
+        "label": "Mumia",
+        "src": "/items/spiwor_mumia.jpg"
+      },
+      {
+        "id": "koldra",
+        "label": "Kołdra",
+        "src": "/items/spiwor_koldra.jpg"
+      },
+      {
+        "id": "kompresyjny",
+        "label": "Kompresyjny",
+        "src": "/items/spiwor_kompresyjny.jpg"
+      }
+    ]
+  },
+  {
+    "id": "srodek_do_prania",
+    "name": "Środek do prania",
+    "defaultVariantId": "proszek",
+    "variants": [
+      {
+        "id": "proszek",
+        "label": "Proszek",
+        "src": "/items/proszek_pudelko.jpg"
+      },
+      {
+        "id": "plyn",
+        "label": "Płyn",
+        "src": "/items/proszek_plyn.jpg"
+      }
+    ]
+  },
+  {
+    "id": "termos",
+    "name": "Termos",
+    "defaultVariantId": "termos",
+    "variants": [
+      {
+        "id": "termos",
+        "label": "Termos",
+        "src": "/items/termos.jpg"
+      },
+      {
+        "id": "kubek",
+        "label": "Kubek termiczny",
+        "src": "/items/kubek_termiczny.jpg"
+      },
+      {
+        "id": "obiadowy",
+        "label": "Termos obiadowy",
+        "src": "/items/termos_obiadowy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "147",
+    "name": "Ulubiona maskotka",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:maskotka"
+      }
+    ]
+  },
+  {
+    "id": "31",
+    "name": "Wash Me",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧺"
+      }
+    ]
+  },
+  {
+    "id": "163",
+    "name": "Wiaderko do kąpieli",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🪣"
+      }
+    ]
+  },
+  {
+    "id": "32",
+    "name": "Woreczek strunowy na płyny 100ml",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🛅"
+      }
+    ]
+  },
+  {
+    "id": "164",
+    "name": "Woreczki zapachowe",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🗑️"
+      }
+    ]
+  },
+  {
+    "id": "148",
+    "name": "Zabawki",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "svg:zabawki"
+      }
+    ]
+  },
+  {
+    "id": "zapalniczka",
+    "name": "Zapalniczka",
+    "defaultVariantId": "czerwona",
+    "variants": [
+      {
+        "id": "czerwona",
+        "label": "Czerwona",
+        "src": "/items/zapalniczka_czerwona.jpg"
+      },
+      {
+        "id": "metalowa",
+        "label": "Metalowa",
+        "src": "/items/zapalniczka_metalowa.jpg"
+      }
+    ]
+  },
+  {
+    "id": "custom-1798113910237",
+    "name": "Zegarek SmartWatch",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Zegarek SmartWatch",
+        "src": "/items/zegarek_smartwatch_custom_1798113910237.jpg"
+      }
+    ]
+  },
+  {
+    "id": "34",
+    "name": "Złodziej",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/rozdzielnik_gniazda.png"
+      }
+    ]
+  },
+  {
+    "id": "35",
+    "name": "Żel do mycia twarzy",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/zel_do_mycia_twarzy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "36",
+    "name": "Żel pod prysznic",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "emoji:🧴"
+      }
+    ]
+  }
+]

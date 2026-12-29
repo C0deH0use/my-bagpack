@@ -1,7 +1,12 @@
-import { ALL_PERSONS, FAMILY_MEMBERS, SHARED_PERSON, SHARED_PERSON_ID } from '../data/persons';
+import type { Person } from '../domain/entities';
+import {
+  ALL_PERSONS_VIEW,
+  getFamilyMembers,
+  getSharedPerson,
+} from '../domain/services/personService';
 
 interface PersonTabsProps {
-  /** wybrani członkowie rodziny (multiselect, np. ['ania', 'marek']; pusta tablica = tylko wspólne) */
+  persons: Person[];
   selectedPersonIds: string[];
   includeShared: boolean;
   doneIds: ReadonlySet<string>;
@@ -11,10 +16,11 @@ interface PersonTabsProps {
 }
 
 /**
- * Kontekst osób w trybie bez szablonu wyjazdu i w katalogu (multiselect).
- * Przy aktywnym wyjeździe pasek jest ukryty — wybór uczestnika odbywa się w karcie wyjazdu.
+ * Pasek kontekstu osób w trybie bez szablonu wyjazdu i w katalogu (multiselect).
+ * Lista osób jest pobierana dynamicznie z konfiguracji użytkownika.
  */
 export function PersonTabs({
+  persons,
   selectedPersonIds,
   includeShared,
   doneIds,
@@ -22,8 +28,11 @@ export function PersonTabs({
   onTogglePerson,
   onToggleShared,
 }: PersonTabsProps) {
-  const allActive = selectedPersonIds.length === FAMILY_MEMBERS.length && includeShared;
-  const isSharedDone = doneIds.has(SHARED_PERSON_ID);
+  const familyMembers = getFamilyMembers(persons);
+  const sharedPerson = getSharedPerson(persons);
+  const allActive =
+    familyMembers.every((m) => selectedPersonIds.includes(m.id)) && includeShared;
+  const isSharedDone = doneIds.has(sharedPerson.id);
   const onlySharedActive = selectedPersonIds.length === 0 && includeShared;
 
   return (
@@ -33,7 +42,7 @@ export function PersonTabs({
           Kto pakuje:
         </h2>
         <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
-          💡 Możesz wybrać kilka osób naraz (np. Ania + Marek)
+          💡 Możesz wybrać kilka osób naraz
         </span>
       </div>
 
@@ -41,20 +50,22 @@ export function PersonTabs({
         <button
           type="button"
           onClick={onSelectAll}
-          title="Pokaż rzeczy wszystkich członków rodziny i wspólne"
+          title="Pokaż rzeczy wszystkich osób i wspólne"
           className={`px-4 py-2.5 rounded-2xl border text-sm transition-all flex items-center gap-2 cursor-pointer ${
             allActive
               ? 'bg-slate-700 text-white border-slate-700 ring-2 ring-indigo-500 scale-105 font-bold shadow-md'
               : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200 font-medium'
           }`}
         >
-          <span className="text-xl">{ALL_PERSONS.icon}</span>
-          <span>{ALL_PERSONS.name}</span>
+          <span className="text-xl">{ALL_PERSONS_VIEW.icon}</span>
+          <span>{ALL_PERSONS_VIEW.name}</span>
         </button>
 
-        <span className="w-px self-stretch bg-slate-300 mx-1" aria-hidden="true" />
+        {familyMembers.length > 0 && (
+          <span className="w-px self-stretch bg-slate-300 mx-1" aria-hidden="true" />
+        )}
 
-        {FAMILY_MEMBERS.map((person) => {
+        {familyMembers.map((person) => {
           const isActive = selectedPersonIds.includes(person.id);
           const isDone = doneIds.has(person.id);
           const classes = isActive
@@ -101,8 +112,8 @@ export function PersonTabs({
                 : 'bg-white text-slate-400 border-dashed border-slate-300 hover:border-slate-400 hover:text-slate-600 font-medium'
           }`}
         >
-          <span className="text-xl">{SHARED_PERSON.icon}</span>
-          <span>{SHARED_PERSON.name}</span>
+          <span className="text-xl">{sharedPerson.icon}</span>
+          <span>{sharedPerson.name}</span>
           <span
             className={`text-xs px-2 py-0.5 rounded-full font-bold transition flex items-center gap-1 ${
               onlySharedActive

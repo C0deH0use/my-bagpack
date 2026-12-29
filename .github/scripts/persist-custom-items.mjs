@@ -1,17 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ALLOWED_PERSONS = new Set(['wspolne', 'marek', 'aga', 'ania', 'tymek']);
-const ALLOWED_CATEGORIES = new Set([
-  'wyjazd',
-  'lato',
-  'zima',
-  'narty',
-  'rower',
-  'basen',
-  'wycieczka_szkolna',
-  'spacer',
-]);
 const ALLOWED_IMAGE_HOSTS = new Set([
   'github.com',
   'user-images.githubusercontent.com',
@@ -30,8 +19,7 @@ const EXT_BY_MIME = {
 };
 
 const REPO_ROOT = process.env.REPO_ROOT || process.cwd();
-const CUSTOM_ITEMS_PATH = path.join(REPO_ROOT, 'src', 'data', 'customItems.json');
-const DEFAULT_ITEMS_PATH = path.join(REPO_ROOT, 'src', 'data', 'defaultItems.ts');
+const ITEMS_PATH = path.join(REPO_ROOT, 'src', 'data', 'items.json');
 const ITEMS_DIR = path.join(REPO_ROOT, 'public', 'items');
 const PREVIEW_ROOT = process.env.PREVIEW_ROOT || '';
 const PREVIEW_BRANCH = process.env.PREVIEW_BRANCH || 'ai-previews';
@@ -55,9 +43,8 @@ function slugify(value) {
   return cleaned || `custom_${Date.now()}`;
 }
 
-function clampQty(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return 1;
-  return Math.min(99, Math.max(1, Math.round(n)));
+function pendingKey(itemId, variantId) {
+  return `${itemId}::${variantId}`;
 }
 
 function writeOutput(key, value) {
@@ -110,6 +97,19 @@ function extractMarkdownImages(body) {
   return images;
 }
 
+function sanitizeVariant(raw, index) {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = typeof raw.src === 'string' && raw.src.trim() ? raw.src.trim() : 'emoji:📦';
+  const rawId = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `v-${index + 1}`;
+  const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `v-${index + 1}`;
+  const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 60) : undefined;
+  return {
+    id,
+    ...(label ? { label } : {}),
+    src,
+  };
+}
+
 function sanitizeItem(raw, index) {
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
@@ -117,45 +117,32 @@ function sanitizeItem(raw, index) {
   const name = raw.name.trim().slice(0, 120);
   const rawId = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `custom-${Date.now()}-${index}`;
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `custom-${Date.now()}-${index}`;
-  const personId =
-    typeof raw.personId === 'string' && ALLOWED_PERSONS.has(raw.personId) ? raw.personId : 'wspolne';
 
-  const rawCategories = Array.isArray(raw.categoryIds)
-    ? raw.categoryIds.filter((c) => typeof c === 'string' && ALLOWED_CATEGORIES.has(c))
-    : [];
-
-  const quantities = {};
-  if (raw.quantities && typeof raw.quantities === 'object') {
-    for (const [k, v] of Object.entries(raw.quantities)) {
-      if (ALLOWED_CATEGORIES.has(k)) {
-        quantities[k] = clampQty(v);
-      }
-    }
+  const variants = [];
+  const seenVariantIds = new Set();
+  if (Array.isArray(raw.variants)) {
+    raw.variants.forEach((v, vIdx) => {
+      const cleanV = sanitizeVariant(v, vIdx);
+      if (!cleanV || seenVariantIds.has(cleanV.id)) return;
+      seenVariantIds.add(cleanV.id);
+      variants.push(cleanV);
+    });
   }
-  for (const cat of rawCategories) {
-    if (!(cat in quantities)) quantities[cat] = 1;
+  if (variants.length === 0) {
+    variants.push({ id: 'default', src: 'emoji:📦' });
   }
 
-  const categoryIds = Object.keys(quantities);
-  const svgKey = typeof raw.svgKey === 'string' ? raw.svgKey.trim().slice(0, 64) : '';
-  const emoji = typeof raw.emoji === 'string' && raw.emoji.trim() ? raw.emoji.trim().slice(0, 16) : '📦';
+  const defaultVariantId =
+    typeof raw.defaultVariantId === 'string' && variants.some((v) => v.id === raw.defaultVariantId)
+      ? raw.defaultVariantId
+      : variants[0].id;
 
-  const item = {
+  return {
     id,
-    personId,
     name,
-    svgKey,
-    emoji,
-    categoryIds,
-    quantities,
-    packedIn: [],
+    defaultVariantId,
+    variants,
   };
-
-  if (typeof raw.aiImage === 'string' && raw.aiImage.trim()) {
-    item.aiImage = raw.aiImage.trim();
-  }
-
-  return item;
 }
 
 function safeWriteFile(dir, fileName, buffer) {
@@ -200,7 +187,6 @@ async function fetchGitHubImageBuffer(urlStr, itemName) {
     throw new Error(`Pominięto obrazek z nieobsługiwanego hosta: ${parsed.hostname}`);
   }
 
-  // Nie wysyłamy GITHUB_TOKEN poza hosty GitHub (podpisany redirect S3 odrzuca nagłówek Authorization)
   let res = await fetch(urlStr, { redirect: 'follow' });
   if (
     !res.ok &&
@@ -235,21 +221,22 @@ async function fetchGitHubImageBuffer(urlStr, itemName) {
   return { buffer: Buffer.from(arrayBuffer), ext };
 }
 
-function matchAttachedImage(item, attachedImages, totalItems, usedIndices) {
-  const lowerName = item.name.toLowerCase();
-  const lowerId = item.id.toLowerCase();
+function matchAttachedImage(item, variant, attachedImages, totalTargets, usedIndices) {
+  const candidates = [variant.label, item.name, item.id, variant.id]
+    .filter(Boolean)
+    .map((s) => s.toLowerCase());
 
   const exactIdx = attachedImages.findIndex((img, idx) => {
     if (usedIndices.has(idx)) return false;
     const alt = img.alt.toLowerCase();
-    return alt === lowerId || alt === lowerName || alt.includes(lowerId) || alt.includes(lowerName);
+    return candidates.some((c) => alt === c || alt.includes(c));
   });
   if (exactIdx !== -1) {
     usedIndices.add(exactIdx);
     return attachedImages[exactIdx];
   }
 
-  if (totalItems === 1 && attachedImages.length === 1 && !usedIndices.has(0)) {
+  if (totalTargets === 1 && attachedImages.length === 1 && !usedIndices.has(0)) {
     usedIndices.add(0);
     return attachedImages[0];
   }
@@ -279,9 +266,10 @@ async function geminiFetch(model, body) {
   return data;
 }
 
-function buildImagePrompt(itemName, feedbackHistory) {
+function buildImagePrompt(itemName, variantLabel, feedbackHistory) {
+  const subject = variantLabel ? `${itemName} (${variantLabel})` : itemName;
   const parts = [
-    `A single packing item: "${itemName}" (Polish name if not English),`,
+    `A single packing item: "${subject}" (Polish name if not English),`,
     'shown completely unfolded and laid out flat in full front-facing view (never folded, stacked, or rolled up),',
     'in a charming 2D cartoon cel-shaded animation series style (aesthetic of Bluey and Gravity Falls).',
     'Bold clean dark ink outlines, smooth flat cel-shading with crisp highlights,',
@@ -294,8 +282,8 @@ function buildImagePrompt(itemName, feedbackHistory) {
   return parts.join(' ');
 }
 
-async function generateGeminiImage(itemName, feedbackHistory) {
-  const prompt = buildImagePrompt(itemName, feedbackHistory);
+async function generateGeminiImage(itemName, variantLabel, feedbackHistory) {
+  const prompt = buildImagePrompt(itemName, variantLabel, feedbackHistory);
   const data = await geminiFetch(GEMINI_IMAGE_MODEL, {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
@@ -348,7 +336,7 @@ function buildRepoPublicImageUrl(aiImagePath) {
   return `https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/public${aiImagePath}`;
 }
 
-function formatPreviewComment(state, regeneratedIds, warnings = []) {
+function formatPreviewComment(state, regeneratedKeys, warnings = []) {
   const heading =
     state.mode === 'update'
       ? '### ✏️ Podgląd aktualizacji (UPDATE) do zatwierdzenia'
@@ -361,34 +349,38 @@ function formatPreviewComment(state, regeneratedIds, warnings = []) {
   ];
 
   for (const item of state.items) {
-    const pending = state.pending?.[item.id];
-    const isUpdated = regeneratedIds.includes(item.id);
-    if (pending?.file) {
-      const badge = isUpdated ? ` *(wersja v${pending.version})*` : ` *(v${pending.version})*`;
-      lines.push(`#### ${item.emoji || '📦'} ${item.name}${badge}`);
-      lines.push('');
-      lines.push(`![${item.name}](${buildPreviewUrl(pending.file)})`);
-      lines.push('');
-      if (pending.feedbackHistory?.length > 0) {
-        lines.push(`> Uwagi uwzględnione: ${pending.feedbackHistory.map((f) => `„${f}”`).join(', ')}`);
+    lines.push(`#### 📦 ${item.name} (\`${item.id}\`)`);
+    lines.push('');
+
+    for (const variant of item.variants) {
+      const pKey = pendingKey(item.id, variant.id);
+      const pending = state.pending?.[pKey];
+      const isUpdated = regeneratedKeys.includes(pKey);
+      const vTitle = variant.label ? `${variant.label} (\`${variant.id}\`)` : `\`${variant.id}\``;
+
+      if (pending?.file) {
+        const badge = isUpdated ? ` *(wersja v${pending.version})*` : ` *(v${pending.version})*`;
+        lines.push(`- **Wariant ${vTitle}**${badge}`);
+        lines.push('');
+        lines.push(`  ![${item.name} - ${variant.label || variant.id}](${buildPreviewUrl(pending.file)})`);
+        lines.push('');
+        if (pending.feedbackHistory?.length > 0) {
+          lines.push(`  > Uwagi uwzględnione: ${pending.feedbackHistory.map((f) => `„${f}”`).join(', ')}`);
+          lines.push('');
+        }
+        if (pending.lastPrompt) {
+          lines.push(`  <details><summary>Prompt użyty do generowania</summary>\n\n  \`${pending.lastPrompt}\`\n  </details>`);
+          lines.push('');
+        }
+      } else if (variant.src.startsWith('/items/')) {
+        lines.push(`- **Wariant ${vTitle}** *(grafika z katalogu: \`${variant.src}\`)*`);
+        lines.push('');
+        lines.push(`  ![${item.name} - ${variant.label || variant.id}](${buildRepoPublicImageUrl(variant.src)})`);
+        lines.push('');
+      } else {
+        lines.push(`- **Wariant ${vTitle}** — źródło: \`${variant.src}\``);
         lines.push('');
       }
-      if (pending.lastPrompt) {
-        lines.push(`<details><summary>Prompt użyty do generowania</summary>\n\n\`${pending.lastPrompt}\`\n</details>`);
-        lines.push('');
-      }
-    } else if (item.aiImage && item.aiImage.startsWith('/items/')) {
-      lines.push(`#### ${item.emoji || '📦'} ${item.name} *(wybrana grafika z katalogu)*`);
-      lines.push('');
-      lines.push(`![${item.name}](${buildRepoPublicImageUrl(item.aiImage)})`);
-      lines.push('');
-      lines.push(`> Plik: \`${item.aiImage}\` — osoba: \`${item.personId}\`, kategorie: ${item.categoryIds.map((c) => `\`${c}\``).join(', ') || 'brak'}`);
-      lines.push('');
-    } else {
-      lines.push(`#### ${item.emoji || '📦'} ${item.name} *(bez nowej grafiki)*`);
-      lines.push('');
-      lines.push(`> Osoba: \`${item.personId}\`, kategorie: ${item.categoryIds.map((c) => `\`${c}\``).join(', ') || 'brak'}`);
-      lines.push('');
     }
   }
 
@@ -406,35 +398,29 @@ function formatPreviewComment(state, regeneratedIds, warnings = []) {
   }
   lines.push('');
   lines.push('**Lub odpowiedz w komentarzu pod tym Issue, zanim klikniesz Approve:**');
-  lines.push('- *dowolny opis poprawki* (np. `zielone spodnie dresowe, widok z przodu`) — generuje nową grafikę AI i nowy przycisk Approve');
+  lines.push('- *dowolny opis poprawki* — generuje nową grafikę AI i nowy przycisk Approve');
   lines.push('- *wklej własne zdjęcie* — podmienia podgląd na Twoje zdjęcie');
-  lines.push('- `/bez-obrazka` — przygotowuje podgląd bez grafiki AI (z emoji / SVG)');
+  lines.push('- `/bez-obrazka` — przygotowuje podgląd bez grafiki AI');
   lines.push('- *zamknij to Issue* — anuluje zmiany bez modyfikowania `main`');
 
   return lines.join('\n');
 }
 
-/* ---------- Zapis / usuwanie w src/data/customItems.json ---------- */
+/* ---------- Zapis / usuwanie w src/data/items.json ---------- */
 
-function loadCustomItemsJson() {
-  if (!fs.existsSync(CUSTOM_ITEMS_PATH)) return [];
-  const rawExisting = JSON.parse(fs.readFileSync(CUSTOM_ITEMS_PATH, 'utf8'));
+function loadItemsJson() {
+  if (!fs.existsSync(ITEMS_PATH)) return [];
+  const rawExisting = JSON.parse(fs.readFileSync(ITEMS_PATH, 'utf8'));
   return Array.isArray(rawExisting) ? rawExisting : [];
 }
 
-function collectReferencedImages(customList) {
+function collectReferencedImages(itemsList) {
   const refs = new Set();
-  for (const item of customList) {
-    if (typeof item?.aiImage === 'string' && item.aiImage.startsWith('/items/')) {
-      refs.add(item.aiImage);
-    }
-  }
-  if (fs.existsSync(DEFAULT_ITEMS_PATH)) {
-    const src = fs.readFileSync(DEFAULT_ITEMS_PATH, 'utf8');
-    const regex = /\/items\/[a-zA-Z0-9._-]+/g;
-    let match;
-    while ((match = regex.exec(src)) !== null) {
-      refs.add(match[0]);
+  for (const item of itemsList) {
+    for (const v of item?.variants || []) {
+      if (typeof v?.src === 'string' && v.src.startsWith('/items/')) {
+        refs.add(v.src);
+      }
     }
   }
   return refs;
@@ -450,23 +436,23 @@ function formatDeletePreviewComment(matchedItems, missingIds, sharedImages = new
 
   if (matchedItems.length > 0) {
     for (const item of matchedItems) {
-      lines.push(`#### ${item.emoji || '📦'} ${item.name} (\`${item.id}\`)`);
+      lines.push(`#### 📦 ${item.name} (\`${item.id}\`)`);
       lines.push('');
-      if (item.aiImage && item.aiImage.startsWith('/items/')) {
-        lines.push(`![${item.name}](${buildRepoPublicImageUrl(item.aiImage)})`);
-        lines.push('');
-        if (sharedImages.has(item.aiImage)) {
-          lines.push(`> Grafika \`${item.aiImage}\` **zostanie zachowana** (używana także przez inne rzeczy).`);
-        } else {
-          lines.push(`> Plik grafiki \`public${item.aiImage}\` **również zostanie usunięty**.`);
+      for (const v of item.variants || []) {
+        if (v.src && v.src.startsWith('/items/')) {
+          lines.push(`![${item.name}](${buildRepoPublicImageUrl(v.src)})`);
+          lines.push('');
+          if (sharedImages.has(v.src)) {
+            lines.push(`> Grafika \`${v.src}\` **zostanie zachowana** (używana także przez inne rzeczy).`);
+          } else {
+            lines.push(`> Plik grafiki \`public${v.src}\` **również zostanie usunięty**.`);
+          }
+          lines.push('');
         }
-        lines.push('');
       }
-      lines.push(`> Osoba: \`${item.personId}\`, kategorie: ${(item.categoryIds || []).map((c) => `\`${c}\``).join(', ') || 'brak'}`);
-      lines.push('');
     }
   } else {
-    lines.push('ℹ️ Żadne ze wskazanych ID nie znajduje się obecnie w `src/data/customItems.json`.');
+    lines.push('ℹ️ Żadne ze wskazanych ID nie znajduje się obecnie w `src/data/items.json`.');
     lines.push('');
   }
 
@@ -512,37 +498,31 @@ function cleanupUnusedImages(candidatePaths, remainingCustomList) {
 
 function deleteItemsFromRepo(ids) {
   const idSet = new Set(ids);
-  const existing = loadCustomItemsJson();
+  const existing = loadItemsJson();
   const deletedItems = [];
   const remaining = [];
 
   for (const item of existing) {
-    if (idSet.has(item?.id)) {
-      deletedItems.push(item);
-    } else {
-      remaining.push(item);
-    }
+    if (idSet.has(item?.id)) deletedItems.push(item);
+    else remaining.push(item);
   }
 
   const deletedIdSet = new Set(deletedItems.map((i) => i.id));
   const missingIds = ids.filter((id) => !deletedIdSet.has(id));
 
   if (deletedItems.length > 0) {
-    fs.mkdirSync(path.dirname(CUSTOM_ITEMS_PATH), { recursive: true });
-    fs.writeFileSync(CUSTOM_ITEMS_PATH, JSON.stringify(remaining, null, 2) + '\n', 'utf8');
+    fs.mkdirSync(path.dirname(ITEMS_PATH), { recursive: true });
+    fs.writeFileSync(ITEMS_PATH, JSON.stringify(remaining, null, 2) + '\n', 'utf8');
   }
 
-  const { imagesDeleted, imagesKept } = cleanupUnusedImages(
-    deletedItems.map((i) => i.aiImage).filter(Boolean),
-    remaining,
-  );
+  const candidateImages = deletedItems.flatMap((i) => (i.variants || []).map((v) => v.src));
+  const { imagesDeleted, imagesKept } = cleanupUnusedImages(candidateImages, remaining);
 
   return { deletedItems, missingIds, imagesDeleted, imagesKept };
 }
 
-function mergeIntoCustomItemsJson(items) {
-  const existing = loadCustomItemsJson();
-
+function mergeIntoItemsJson(items) {
+  const existing = loadItemsJson();
   const byId = new Map(existing.map((i) => [i.id, i]));
   let added = 0;
   let updated = 0;
@@ -560,40 +540,11 @@ function mergeIntoCustomItemsJson(items) {
 
   const nextList = [...byId.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl'));
   if (added > 0 || updated > 0) {
-    fs.mkdirSync(path.dirname(CUSTOM_ITEMS_PATH), { recursive: true });
-    fs.writeFileSync(CUSTOM_ITEMS_PATH, JSON.stringify(nextList, null, 2) + '\n', 'utf8');
+    fs.mkdirSync(path.dirname(ITEMS_PATH), { recursive: true });
+    fs.writeFileSync(ITEMS_PATH, JSON.stringify(nextList, null, 2) + '\n', 'utf8');
   }
 
   return { added, updated };
-}
-
-function finalizeCommit(items, imagesSaved, extraNote = '', cleanupPreview = false) {
-  const { added, updated } = mergeIntoCustomItemsJson(items);
-  const changed = added > 0 || updated > 0 || imagesSaved > 0;
-  const summary = `Dodano: ${added}, zaktualizowano: ${updated}, zapisano grafik: ${imagesSaved}`;
-
-  const commentLines = [];
-  if (changed) {
-    commentLines.push(`✅ Zapisano w repozytorium (\`src/data/customItems.json\`). ${summary}. Uruchomiono ponowne budowanie GitHub Pages.`);
-  } else {
-    commentLines.push('ℹ️ Brak nowych zmian — wszystkie wskazane rzeczy były już zapisane w `src/data/customItems.json`.');
-  }
-  if (extraNote) {
-    commentLines.push('', extraNote);
-  }
-  writeComment(commentLines.join('\n'));
-  appendStepSummary([
-    '### Wynik zapisu',
-    `- **Status:** ${changed ? '✅ zapisano zmiany w `main`' : 'ℹ️ brak nowych zmian'}`,
-    `- **Podsumowanie:** ${summary}`,
-    extraNote ? `- **Uwaga:** ${extraNote.replace(/\n+/g, ' ')}` : '',
-  ].filter(Boolean).join('\n'));
-
-  writeOutput('outcome', 'committed');
-  writeOutput('changed', changed ? 'true' : 'false');
-  writeOutput('cleanup_preview', cleanupPreview ? 'true' : 'false');
-  writeOutput('summary', summary);
-  console.log(summary);
 }
 
 /* ---------- Komendy w komentarzu ---------- */
@@ -617,19 +568,123 @@ function parseCommentIntent(commentBody) {
   return { kind: 'regenerate', feedback: textWithoutImages };
 }
 
-function selectTargetPendingIds(state, feedback) {
-  const allIds = state.items.map((item) => item.id);
-  if (allIds.length <= 1 || !feedback) return allIds;
+function selectTargetPendingKeys(state, feedback) {
+  const allTargets = [];
+  for (const item of state.items) {
+    for (const v of item.variants) {
+      const k = pendingKey(item.id, v.id);
+      if (state.pending?.[k]) allTargets.push({ key: k, item, variant: v });
+    }
+  }
+  if (allTargets.length <= 1 || !feedback) return allTargets;
 
   const lowerFeedback = feedback.toLowerCase();
-  const matched = state.items
-    .filter((item) => lowerFeedback.includes(item.name.toLowerCase()))
-    .map((item) => item.id);
-
-  return matched.length > 0 ? matched : allIds;
+  const matched = allTargets.filter(
+    ({ item, variant }) =>
+      lowerFeedback.includes(item.name.toLowerCase()) ||
+      (variant.label && lowerFeedback.includes(variant.label.toLowerCase())),
+  );
+  return matched.length > 0 ? matched : allTargets;
 }
 
 /* ---------- Tryb: opened ---------- */
+
+async function prepareVariantPreviews({ state, aiRequestsByKey, attachedImages, previewDir }) {
+  const usedImageIndices = new Set();
+  const warnings = [];
+  const generatedKeys = [];
+  const variantsNeedingAi = [];
+
+  for (const item of state.items) {
+    for (const variant of item.variants) {
+      const pKey = pendingKey(item.id, variant.id);
+      const aiPrompt = aiRequestsByKey.get(pKey);
+      const explicitlyRequestedAi = aiRequestsByKey.has(pKey);
+
+      if (variant.src.startsWith('data:image/')) {
+        const { buffer, ext } = decodeDataUrl(variant.src, item.name);
+        const fileName = `${slugify(`${item.name}_${item.id}_${variant.id}`)}_v1.${ext}`;
+        safeWriteFile(previewDir, fileName, buffer);
+        state.pending[pKey] = {
+          file: fileName,
+          ext,
+          version: 1,
+          feedbackHistory: [],
+          lastPrompt: 'Załączono obrazek data URL.',
+        };
+        variant.src = 'emoji:📦';
+        generatedKeys.push(pKey);
+        continue;
+      }
+
+      if (variant.src.startsWith('https://')) {
+        const { buffer, ext } = await fetchGitHubImageBuffer(variant.src, item.name);
+        const fileName = `${slugify(`${item.name}_${item.id}_${variant.id}`)}_v1.${ext}`;
+        safeWriteFile(previewDir, fileName, buffer);
+        state.pending[pKey] = {
+          file: fileName,
+          ext,
+          version: 1,
+          feedbackHistory: [],
+          lastPrompt: 'Pobrano obrazek z adresu URL.',
+        };
+        variant.src = 'emoji:📦';
+        generatedKeys.push(pKey);
+        continue;
+      }
+
+      if (explicitlyRequestedAi) {
+        const matched = matchAttachedImage(item, variant, attachedImages, aiRequestsByKey.size, usedImageIndices);
+        if (matched) {
+          const { buffer, ext } = await fetchGitHubImageBuffer(matched.url, item.name);
+          const fileName = `${slugify(`${item.name}_${item.id}_${variant.id}`)}_v1.${ext}`;
+          safeWriteFile(previewDir, fileName, buffer);
+          state.pending[pKey] = {
+            file: fileName,
+            ext,
+            version: 1,
+            feedbackHistory: [],
+            lastPrompt: 'Załączono własne zdjęcie w Issue.',
+          };
+          generatedKeys.push(pKey);
+        } else {
+          variantsNeedingAi.push({ pKey, item, variant, initialFeedback: aiPrompt ? [aiPrompt] : [] });
+        }
+      }
+    }
+  }
+
+  const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
+  if (variantsNeedingAi.length > 0) {
+    if (!hasGeminiKey) {
+      warnings.push('Nie ustawiono sekretu `GEMINI_API_KEY` — nie wygenerowano nowych grafik AI.');
+    } else {
+      for (const { pKey, item, variant, initialFeedback } of variantsNeedingAi) {
+        try {
+          const { buffer, ext, prompt } = await generateGeminiImage(
+            item.name,
+            variant.label,
+            initialFeedback,
+          );
+          const fileName = `${slugify(`${item.name}_${item.id}_${variant.id}`)}_v1.${ext}`;
+          safeWriteFile(previewDir, fileName, buffer);
+          state.pending[pKey] = {
+            file: fileName,
+            ext,
+            version: 1,
+            feedbackHistory: initialFeedback,
+            lastPrompt: prompt,
+          };
+          generatedKeys.push(pKey);
+        } catch (err) {
+          warnings.push(`Nie udało się wygenerować grafiki dla „${item.name} (${variant.label || variant.id})”: ${err.message}`);
+        }
+      }
+    }
+  }
+
+  return { warnings, generatedKeys, aiCount: variantsNeedingAi.length };
+}
 
 async function handleIssueOpened() {
   const body = process.env.ISSUE_BODY || '';
@@ -642,15 +697,11 @@ async function handleIssueOpened() {
     throw new Error('Brak zmiennej PREVIEW_ROOT — nie mogę przygotować podglądu do akceptacji.');
   }
 
-  // Rozpoznaj operację REST: CREATE / UPDATE / DELETE (plus wsteczna kompatybilność)
   const rawOperation =
     parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.operation === 'string'
       ? parsed.operation.trim().toUpperCase()
-      : parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.action === 'delete'
-        ? 'DELETE'
-        : 'CREATE';
+      : 'CREATE';
 
-  // Tryb DELETE: { "operation": "DELETE", "ids": ["custom-..."] }
   if (rawOperation === 'DELETE') {
     const rawIds = Array.isArray(parsed.ids) ? parsed.ids : [];
     const deleteIds = [
@@ -665,7 +716,7 @@ async function handleIssueOpened() {
       throw new Error('Żądanie DELETE nie zawiera żadnych poprawnych ID (`ids`).');
     }
 
-    const existing = loadCustomItemsJson();
+    const existing = loadItemsJson();
     const byId = new Map(existing.map((i) => [i.id, i]));
     const matchedItems = deleteIds.map((id) => byId.get(id)).filter(Boolean);
     const missingIds = deleteIds.filter((id) => !byId.has(id));
@@ -673,7 +724,7 @@ async function handleIssueOpened() {
     const sharedImages = collectReferencedImages(remaining);
 
     const state = {
-      version: 1,
+      version: 2,
       mode: 'delete',
       issueNumber: Number(ISSUE_NUMBER),
       deleteIds,
@@ -690,172 +741,81 @@ async function handleIssueOpened() {
     writeOutput('changed', 'false');
     writeOutput('cleanup_preview', 'false');
     writeOutput('summary', `Podgląd usunięcia ${matchedItems.length} rzeczy oczekuje na Approve`);
-    console.log(`Podgląd usunięcia ${matchedItems.length} rzeczy oczekuje na Approve.`);
     return;
   }
 
-  // Tryb UPDATE: { "operation": "UPDATE", "updates": [{ "id": "...", "item": {...}, "generateAiImage": true }] }
-  // (obsługuje też pojedyncze { "operation": "UPDATE", "id": "...", "item": {...}, "generateAiImage": true })
+  const previewDir = getIssuePreviewDir();
+  const attachedImages = extractMarkdownImages(body);
+  const aiRequestsByKey = new Map();
+
   if (rawOperation === 'UPDATE') {
-    const rawUpdates = Array.isArray(parsed.updates)
-      ? parsed.updates
-      : parsed.id && parsed.item
-        ? [{ id: parsed.id, item: parsed.item, generateAiImage: parsed.generateAiImage }]
-        : [];
+    const rawUpdates = Array.isArray(parsed.updates) ? parsed.updates : [];
     if (rawUpdates.length === 0) {
       throw new Error('Żądanie UPDATE nie zawiera żadnych pozycji (`updates`).');
     }
 
-    const existing = loadCustomItemsJson();
+    const existing = loadItemsJson();
     const existingById = new Map(existing.map((i) => [i.id, i]));
-    const previewDir = getIssuePreviewDir();
     const state = {
-      version: 1,
+      version: 2,
       mode: 'update',
       issueNumber: Number(ISSUE_NUMBER),
       items: [],
-      previousImagesById: {},
+      previousImagesByKey: {},
       pending: {},
     };
-    const attachedImages = extractMarkdownImages(body);
-    const usedImageIndices = new Set();
-    const itemsNeedingAi = [];
-    const promptById = new Map();
-    const fallbackUpdatePrompt = typeof parsed.imagePrompt === 'string' ? parsed.imagePrompt.trim() : '';
-    const warnings = [];
-    const generatedIds = [];
 
     rawUpdates.forEach((entry, idx) => {
       const targetId =
         typeof entry?.id === 'string' ? entry.id.trim().replace(/[^a-zA-Z0-9_-]/g, '') : '';
       if (!targetId) return;
       const prevItem = existingById.get(targetId);
-      if (!prevItem) {
-        warnings.push(`Nie znaleziono pozycji o ID \`${targetId}\` w \`src/data/customItems.json\` — pominięto.`);
-        return;
+      if (prevItem) {
+        for (const v of prevItem.variants || []) {
+          if (v.src?.startsWith('/items/')) {
+            state.previousImagesByKey[pendingKey(targetId, v.id)] = v.src;
+          }
+        }
       }
-      if (prevItem.aiImage) {
-        state.previousImagesById[targetId] = prevItem.aiImage;
-      }
-
-      const rawItem = entry.item && typeof entry.item === 'object' ? entry.item : {};
-      const entryPrompt =
-        typeof entry?.imagePrompt === 'string'
-          ? entry.imagePrompt.trim()
-          : typeof rawItem?.imagePrompt === 'string'
-            ? rawItem.imagePrompt.trim()
-            : fallbackUpdatePrompt;
-      if (entryPrompt) {
-        promptById.set(targetId, entryPrompt.slice(0, 400));
-      }
-
-      const mergedRaw = {
-        ...prevItem,
-        ...rawItem,
-        id: targetId,
-      };
-      const sanitized = sanitizeItem(mergedRaw, idx);
+      const sanitized = sanitizeItem({ ...(entry.item || {}), id: targetId }, idx);
       if (!sanitized) return;
-
-      const forceGenerate = entry.generateAiImage === true;
       state.items.push(sanitized);
 
-      if (forceGenerate) {
-        delete sanitized.aiImage;
-        itemsNeedingAi.push(sanitized);
-        return;
-      }
-
-      if (sanitized.aiImage && sanitized.aiImage.startsWith('/items/')) {
-        return;
-      }
-
-      if (!sanitized.aiImage) {
-        itemsNeedingAi.push(sanitized);
+      for (const req of entry.generateVariants || []) {
+        if (typeof req?.variantId === 'string') {
+          const prompt = typeof req.imagePrompt === 'string' ? req.imagePrompt.trim().slice(0, 400) : '';
+          aiRequestsByKey.set(pendingKey(targetId, req.variantId), prompt);
+        }
       }
     });
 
     if (state.items.length === 0) {
-      throw new Error(`Brak pasujących pozycji do aktualizacji (UPDATE). ${warnings.join(' ')}`.trim());
+      throw new Error('Brak poprawnych pozycji do aktualizacji (UPDATE).');
     }
 
-    // Obsługa załączonych obrazków (data URL / https / markdown) w UPDATE
-    for (const item of [...state.items]) {
-      const aiIdx = itemsNeedingAi.findIndex((x) => x.id === item.id);
-      if (item.aiImage && item.aiImage.startsWith('data:image/')) {
-        const { buffer, ext } = decodeDataUrl(item.aiImage, item.name);
-        const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-        safeWriteFile(previewDir, fileName, buffer);
-        state.pending[item.id] = { file: fileName, ext, version: 1, feedbackHistory: [], lastPrompt: 'Załączono obrazek data URL w UPDATE.' };
-        delete item.aiImage;
-        generatedIds.push(item.id);
-        if (aiIdx !== -1) itemsNeedingAi.splice(aiIdx, 1);
-        continue;
-      }
-      if (item.aiImage && item.aiImage.startsWith('https://')) {
-        const { buffer, ext } = await fetchGitHubImageBuffer(item.aiImage, item.name);
-        const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-        safeWriteFile(previewDir, fileName, buffer);
-        state.pending[item.id] = { file: fileName, ext, version: 1, feedbackHistory: [], lastPrompt: 'Pobrano obrazek z URL w UPDATE.' };
-        delete item.aiImage;
-        generatedIds.push(item.id);
-        if (aiIdx !== -1) itemsNeedingAi.splice(aiIdx, 1);
-        continue;
-      }
-      const matched = matchAttachedImage(item, attachedImages, state.items.length, usedImageIndices);
-      if (matched) {
-        const { buffer, ext } = await fetchGitHubImageBuffer(matched.url, item.name);
-        const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-        safeWriteFile(previewDir, fileName, buffer);
-        state.pending[item.id] = { file: fileName, ext, version: 1, feedbackHistory: [], lastPrompt: 'Załączono własne zdjęcie w UPDATE.' };
-        delete item.aiImage;
-        generatedIds.push(item.id);
-        if (aiIdx !== -1) itemsNeedingAi.splice(aiIdx, 1);
-      }
-    }
-
-    const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
-    if (itemsNeedingAi.length > 0) {
-      if (!hasGeminiKey) {
-        warnings.push('Nie ustawiono sekretu `GEMINI_API_KEY` — nie wygenerowano nowych grafik AI.');
-        // zachowaj poprzednie grafiki jako domyślne
-        for (const item of itemsNeedingAi) {
-          if (state.previousImagesById[item.id]) item.aiImage = state.previousImagesById[item.id];
-        }
-      } else {
-        for (const item of itemsNeedingAi) {
-          const initialFeedback = promptById.has(item.id) ? [promptById.get(item.id)] : [];
-          try {
-            const { buffer, ext, prompt } = await generateGeminiImage(item.name, initialFeedback);
-            const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-            safeWriteFile(previewDir, fileName, buffer);
-            state.pending[item.id] = { file: fileName, ext, version: 1, feedbackHistory: initialFeedback, lastPrompt: prompt };
-            generatedIds.push(item.id);
-          } catch (err) {
-            warnings.push(`Nie udało się wygenerować grafiki dla „${item.name}”: ${err.message}`);
-            if (state.previousImagesById[item.id]) item.aiImage = state.previousImagesById[item.id];
-          }
-        }
-      }
-    }
+    const { warnings, generatedKeys, aiCount } = await prepareVariantPreviews({
+      state,
+      aiRequestsByKey,
+      attachedImages,
+      previewDir,
+    });
 
     savePreviewState(state);
-    const previewComment = formatPreviewComment(state, generatedIds, warnings);
+    const previewComment = formatPreviewComment(state, generatedKeys, warnings);
     writeComment(previewComment);
     appendStepSummary([
       previewComment,
-      itemsNeedingAi.length > 0 ? `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\`` : '',
+      aiCount > 0 ? `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\`` : '',
     ].filter(Boolean).join('\n'));
     writeOutput('outcome', 'preview');
     writeOutput('needs_approval', 'true');
     writeOutput('changed', 'false');
     writeOutput('cleanup_preview', 'false');
     writeOutput('summary', `Podgląd aktualizacji (UPDATE) ${state.items.length} rzeczy oczekuje na Approve`);
-    console.log(`Podgląd aktualizacji (UPDATE) ${state.items.length} rzeczy oczekuje na Approve.`);
     return;
   }
 
-  // Tryb CREATE: { "operation": "CREATE", "items": [...] } (lub starsza tablica [...])
+  // Tryb CREATE
   const rawList = Array.isArray(parsed)
     ? parsed
     : Array.isArray(parsed?.items)
@@ -864,137 +824,45 @@ async function handleIssueOpened() {
   const incoming = rawList.map((entry, idx) => sanitizeItem(entry, idx)).filter(Boolean);
   if (incoming.length === 0) throw new Error('Brak poprawnych przedmiotów do zapisania.');
 
-  const createPromptById = new Map();
-  const fallbackCreatePrompt =
-    !Array.isArray(parsed) && typeof parsed?.imagePrompt === 'string'
-      ? parsed.imagePrompt.trim()
-      : '';
-  rawList.forEach((entry, idx) => {
-    const sanitized = sanitizeItem(entry, idx);
-    if (!sanitized) return;
-    const itemPrompt =
-      typeof entry?.imagePrompt === 'string' ? entry.imagePrompt.trim() : fallbackCreatePrompt;
-    if (itemPrompt) {
-      createPromptById.set(sanitized.id, itemPrompt.slice(0, 400));
+  if (!Array.isArray(parsed) && Array.isArray(parsed?.generateVariants)) {
+    for (const req of parsed.generateVariants) {
+      if (typeof req?.itemId === 'string' && typeof req?.variantId === 'string') {
+        const prompt = typeof req.imagePrompt === 'string' ? req.imagePrompt.trim().slice(0, 400) : '';
+        aiRequestsByKey.set(pendingKey(req.itemId, req.variantId), prompt);
+      }
     }
-  });
+  }
 
-  // Zawsze zapisujemy propozycję najpierw na branchu ai-previews — NIGDY nie dotykamy main bez Approve
-  const previewDir = getIssuePreviewDir();
   const state = {
-    version: 1,
+    version: 2,
     mode: 'create',
     issueNumber: Number(ISSUE_NUMBER),
     items: incoming,
     pending: {},
   };
-  const attachedImages = extractMarkdownImages(body);
-  const usedImageIndices = new Set();
-  const itemsNeedingAi = [];
-  const warnings = [];
-  const generatedIds = [];
 
-  for (const item of incoming) {
-    if (item.aiImage && item.aiImage.startsWith('data:image/')) {
-      const { buffer, ext } = decodeDataUrl(item.aiImage, item.name);
-      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-      safeWriteFile(previewDir, fileName, buffer);
-      state.pending[item.id] = {
-        file: fileName,
-        ext,
-        version: 1,
-        feedbackHistory: [],
-        lastPrompt: 'Załączono obrazek data URL z Issue.',
-      };
-      delete item.aiImage;
-      generatedIds.push(item.id);
-      continue;
-    }
-
-    if (item.aiImage && item.aiImage.startsWith('https://')) {
-      const { buffer, ext } = await fetchGitHubImageBuffer(item.aiImage, item.name);
-      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-      safeWriteFile(previewDir, fileName, buffer);
-      state.pending[item.id] = {
-        file: fileName,
-        ext,
-        version: 1,
-        feedbackHistory: [],
-        lastPrompt: 'Pobrano obrazek z adresu URL w Issue.',
-      };
-      delete item.aiImage;
-      generatedIds.push(item.id);
-      continue;
-    }
-
-    if (item.aiImage && item.aiImage.startsWith('/items/')) {
-      continue;
-    }
-
-    // Sprawdź czy użytkownik załączył zdjęcie bezpośrednio w Issue
-    const matched = matchAttachedImage(item, attachedImages, incoming.length, usedImageIndices);
-    if (matched) {
-      const { buffer, ext } = await fetchGitHubImageBuffer(matched.url, item.name);
-      const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-      safeWriteFile(previewDir, fileName, buffer);
-      state.pending[item.id] = {
-        file: fileName,
-        ext,
-        version: 1,
-        feedbackHistory: [],
-        lastPrompt: 'Załączono własne zdjęcie w Issue.',
-      };
-      delete item.aiImage;
-      generatedIds.push(item.id);
-      continue;
-    }
-
-    delete item.aiImage;
-    itemsNeedingAi.push(item);
-  }
-
-  const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
-  if (itemsNeedingAi.length > 0) {
-    if (!hasGeminiKey) {
-      warnings.push('Nie ustawiono sekretu `GEMINI_API_KEY` — nie wygenerowano nowych grafik AI.');
-    } else {
-      for (const item of itemsNeedingAi) {
-        const initialFeedback = createPromptById.has(item.id) ? [createPromptById.get(item.id)] : [];
-        try {
-          const { buffer, ext, prompt } = await generateGeminiImage(item.name, initialFeedback);
-          const fileName = `${slugify(`${item.name}_${item.id}`)}_v1.${ext}`;
-          safeWriteFile(previewDir, fileName, buffer);
-          state.pending[item.id] = {
-            file: fileName,
-            ext,
-            version: 1,
-            feedbackHistory: initialFeedback,
-            lastPrompt: prompt,
-          };
-          generatedIds.push(item.id);
-        } catch (err) {
-          warnings.push(`Nie udało się wygenerować grafiki dla „${item.name}”: ${err.message}`);
-        }
-      }
-    }
-  }
+  const { warnings, generatedKeys, aiCount } = await prepareVariantPreviews({
+    state,
+    aiRequestsByKey,
+    attachedImages,
+    previewDir,
+  });
 
   savePreviewState(state);
-  const previewComment = formatPreviewComment(state, generatedIds, warnings);
+  const previewComment = formatPreviewComment(state, generatedKeys, warnings);
   writeComment(previewComment);
   appendStepSummary([
     previewComment,
-    itemsNeedingAi.length > 0 ? `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\`` : '',
+    aiCount > 0 ? `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\`` : '',
   ].filter(Boolean).join('\n'));
   writeOutput('outcome', 'preview');
   writeOutput('needs_approval', 'true');
   writeOutput('changed', 'false');
   writeOutput('cleanup_preview', 'false');
   writeOutput('summary', `Podgląd dla ${incoming.length} rzeczy oczekuje na Approve`);
-  console.log(`Podgląd dla ${incoming.length} rzeczy oczekuje na Approve.`);
 }
 
-/* ---------- Tryb: apply (po kliknięciu Approve w GitHub Environment) ---------- */
+/* ---------- Tryb: apply ---------- */
 
 async function handleApplyApproved() {
   const state = loadPreviewState();
@@ -1008,7 +876,7 @@ async function handleApplyApproved() {
     const summary = `Usunięto: ${deletedItems.length}, usunięto grafik: ${imagesDeleted.length}`;
     const commentLines = [];
     if (changed) {
-      commentLines.push(`✅ Zatwierdzono i trwale usunięto z repozytorium (\`src/data/customItems.json\`). ${summary}. Uruchomiono ponowne budowanie GitHub Pages.`);
+      commentLines.push(`✅ Zatwierdzono i trwale usunięto z repozytorium (\`src/data/items.json\`). ${summary}.`);
       if (deletedItems.length > 0) {
         commentLines.push('', ...deletedItems.map((i) => `- **${i.name}** (\`${i.id}\`)`));
       }
@@ -1019,50 +887,54 @@ async function handleApplyApproved() {
         commentLines.push('', `ℹ️ Zachowane współdzielone grafiki: ${imagesKept.map((p) => `\`public${p}\``).join(', ')}`);
       }
     } else {
-      commentLines.push('ℹ️ Brak zmian — wskazane rzeczy nie znajdowały się już w `src/data/customItems.json`.');
+      commentLines.push('ℹ️ Brak zmian — wskazane rzeczy nie znajdowały się już w `src/data/items.json`.');
     }
     if (missingIds.length > 0) {
       commentLines.push('', `Nie znaleziono ID: ${missingIds.map((id) => `\`${id}\``).join(', ')}`);
     }
     writeComment(commentLines.join('\n'));
-    appendStepSummary([
-      '### Wynik trwałego usunięcia',
-      `- **Status:** ${changed ? '✅ usunięto z `main`' : 'ℹ️ brak zmian'}`,
-      `- **Podsumowanie:** ${summary}`,
-    ].join('\n'));
     writeOutput('outcome', 'committed');
     writeOutput('changed', changed ? 'true' : 'false');
     writeOutput('cleanup_preview', 'true');
     writeOutput('summary', summary);
-    console.log(summary);
     return;
   }
 
   const previewDir = getIssuePreviewDir();
   let imagesSaved = 0;
-  const items = state.items.map((i) => ({ ...i }));
+  const items = state.items.map((i) => ({
+    ...i,
+    variants: (i.variants || []).map((v) => ({ ...v })),
+  }));
   const replacedImages = [];
 
   for (const item of items) {
-    const pending = state.pending?.[item.id];
-    if (pending?.file) {
-      const srcPath = path.join(previewDir, pending.file);
-      if (fs.existsSync(srcPath)) {
-        const buffer = fs.readFileSync(srcPath);
-        const prevImg = state.previousImagesById?.[item.id];
-        item.aiImage = saveBufferToItemsDir(buffer, `${item.name}_${item.id}`, pending.ext || 'png');
-        imagesSaved++;
-        if (prevImg && prevImg !== item.aiImage) {
-          replacedImages.push(prevImg);
+    for (const variant of item.variants) {
+      const pKey = pendingKey(item.id, variant.id);
+      const pending = state.pending?.[pKey];
+      if (pending?.file) {
+        const srcPath = path.join(previewDir, pending.file);
+        if (fs.existsSync(srcPath)) {
+          const buffer = fs.readFileSync(srcPath);
+          const prevImg = state.previousImagesByKey?.[pKey];
+          variant.src = saveBufferToItemsDir(
+            buffer,
+            `${item.name}_${item.id}_${variant.id}`,
+            pending.ext || 'png',
+          );
+          imagesSaved++;
+          if (prevImg && prevImg !== variant.src) {
+            replacedImages.push(prevImg);
+          }
         }
       }
     }
   }
 
   let extraNote = '';
-  const { added, updated } = mergeIntoCustomItemsJson(items);
+  const { added, updated } = mergeIntoItemsJson(items);
   if (replacedImages.length > 0) {
-    const { imagesDeleted } = cleanupUnusedImages(replacedImages, loadCustomItemsJson());
+    const { imagesDeleted } = cleanupUnusedImages(replacedImages, loadItemsJson());
     if (imagesDeleted.length > 0) {
       extraNote = `🗑️ Usunięto zastąpione grafiki: ${imagesDeleted.map((p) => `\`public${p}\``).join(', ')}`;
     }
@@ -1071,25 +943,17 @@ async function handleApplyApproved() {
   const summary = `Dodano: ${added}, zaktualizowano: ${updated}, zapisano grafik: ${imagesSaved}`;
   const commentLines = [];
   if (changed) {
-    commentLines.push(`✅ Zapisano w repozytorium (\`src/data/customItems.json\`). ${summary}. Uruchomiono ponowne budowanie GitHub Pages.`);
+    commentLines.push(`✅ Zapisano w repozytorium (\`src/data/items.json\`). ${summary}. Uruchomiono ponowne budowanie GitHub Pages.`);
   } else {
-    commentLines.push('ℹ️ Brak nowych zmian — wszystkie wskazane rzeczy były już zapisane w `src/data/customItems.json`.');
+    commentLines.push('ℹ️ Brak nowych zmian — wszystkie wskazane rzeczy były już zapisane w `src/data/items.json`.');
   }
-  if (extraNote) {
-    commentLines.push('', extraNote);
-  }
+  if (extraNote) commentLines.push('', extraNote);
+
   writeComment(commentLines.join('\n'));
-  appendStepSummary([
-    '### Wynik zapisu',
-    `- **Status:** ${changed ? '✅ zapisano zmiany w `main`' : 'ℹ️ brak nowych zmian'}`,
-    `- **Podsumowanie:** ${summary}`,
-    extraNote ? `- **Uwaga:** ${extraNote}` : '',
-  ].filter(Boolean).join('\n'));
   writeOutput('outcome', 'committed');
   writeOutput('changed', changed ? 'true' : 'false');
   writeOutput('cleanup_preview', 'true');
   writeOutput('summary', summary);
-  console.log(summary);
 }
 
 /* ---------- Tryb: comment ---------- */
@@ -1099,8 +963,6 @@ async function handleIssueComment() {
   const state = loadPreviewState();
 
   if (!state || !Array.isArray(state.items)) {
-    console.log('Brak aktywnego stanu podglądu dla tego Issue — pomijam.');
-    appendStepSummary('### Komentarz pominięty\n\nBrak aktywnego podglądu dla tego Issue.');
     writeOutput('outcome', 'noop');
     writeOutput('needs_approval', 'false');
     writeOutput('changed', 'false');
@@ -1112,12 +974,11 @@ async function handleIssueComment() {
   const commentImages = extractMarkdownImages(commentBody);
   const previewDir = getIssuePreviewDir();
 
-  // Tryb podglądu trwałego usuwania z repozytorium
-  if (state.mode === 'delete') {
+  if (state.mode === 'delete' || intent.kind === 'approve') {
     const approveHint = RUN_URL
       ? `[Otwórz uruchomienie w GitHub Actions](${RUN_URL}) → **Review deployments** → **Approve and deploy**`
       : 'Otwórz uruchomienie w GitHub Actions → **Review deployments** → **Approve and deploy**';
-    writeComment(`ℹ️ Usuwanie oczekuje na zatwierdzenie przyciskiem **Approve**: ${approveHint} *(lub zamknij Issue, aby anulować)*.`);
+    writeComment(`ℹ️ Oczekuje na zatwierdzenie przyciskiem **Approve**: ${approveHint}.`);
     writeOutput('outcome', 'comment_only');
     writeOutput('needs_approval', 'false');
     writeOutput('changed', 'false');
@@ -1125,31 +986,11 @@ async function handleIssueComment() {
     return;
   }
 
-  // 1. Komentarz "/ok" — informujemy o natywnym przycisku Approve (nie pomijamy bramki Environment)
-  if (intent.kind === 'approve') {
-    const approveHint = RUN_URL
-      ? `[Otwórz uruchomienie w GitHub Actions](${RUN_URL}) → **Review deployments** → **Approve and deploy**`
-      : 'Otwórz uruchomienie w GitHub Actions → **Review deployments** → **Approve and deploy**';
-    writeComment(`ℹ️ Zatwierdzanie odbywa się teraz przyciskiem **Approve** w GitHub Actions: ${approveHint}.\n\n*(Jeśli chcesz poprawić grafikę, napisz uwagi w komentarzu lub wklej własne zdjęcie.)*`);
-    writeOutput('outcome', 'comment_only');
-    writeOutput('needs_approval', 'false');
-    writeOutput('changed', 'false');
-    writeOutput('cleanup_preview', 'false');
-    return;
-  }
-
-  // 2. Zapis bez obrazka (/bez-obrazka, /skip) — przygotowuje nowy podgląd do Approve
   if (intent.kind === 'skip') {
-    state.items = state.items.map((item) => {
-      const clean = { ...item };
-      delete clean.aiImage;
-      return clean;
-    });
     state.pending = {};
     savePreviewState(state);
-    const previewComment = formatPreviewComment(state, [], ['Usunięto grafiki z podglądu zgodnie z `/bez-obrazka` — kliknij **Approve and deploy**, aby zapisać same rzeczy.']);
+    const previewComment = formatPreviewComment(state, [], ['Usunięto podglądy grafik zgodnie z `/bez-obrazka`.']);
     writeComment(previewComment);
-    appendStepSummary(previewComment);
     writeOutput('outcome', 'preview');
     writeOutput('needs_approval', 'true');
     writeOutput('changed', 'false');
@@ -1157,107 +998,69 @@ async function handleIssueComment() {
     return;
   }
 
-  // 3. Użytkownik wkleił własne zdjęcie w komentarzu (podgląd przed Approve)
-  if (commentImages.length > 0 && !intent.feedback) {
-    const targetIds = state.items.map((i) => i.id);
-    const usedImgIndices = new Set();
-    const updatedIds = [];
-    const warnings = [];
-    state.pending = state.pending || {};
+  const targets = selectTargetPendingKeys(state, intent.feedback);
+  const updatedKeys = [];
+  const warnings = [];
+  state.pending = state.pending || {};
 
-    for (const item of state.items) {
-      if (!targetIds.includes(item.id)) continue;
-      const matched = matchAttachedImage(item, commentImages, targetIds.length, usedImgIndices);
+  if (commentImages.length > 0 && !intent.feedback) {
+    const usedImgIndices = new Set();
+    for (const { key, item, variant } of targets) {
+      const matched = matchAttachedImage(item, variant, commentImages, targets.length, usedImgIndices);
       if (!matched) continue;
       try {
         const { buffer, ext } = await fetchGitHubImageBuffer(matched.url, item.name);
-        const prev = state.pending[item.id] || { version: 0, feedbackHistory: [] };
+        const prev = state.pending[key] || { version: 0, feedbackHistory: [] };
         const nextVersion = (prev.version || 0) + 1;
-        const fileName = `${slugify(`${item.name}_${item.id}`)}_v${nextVersion}.${ext}`;
+        const fileName = `${slugify(`${item.name}_${item.id}_${variant.id}`)}_v${nextVersion}.${ext}`;
         safeWriteFile(previewDir, fileName, buffer);
-        state.pending[item.id] = {
+        state.pending[key] = {
           file: fileName,
           ext,
           version: nextVersion,
           feedbackHistory: [...(prev.feedbackHistory || []), 'własne zdjęcie z komentarza'],
           lastPrompt: 'Załączono własne zdjęcie w komentarzu.',
         };
-        updatedIds.push(item.id);
+        updatedKeys.push(key);
       } catch (err) {
-        warnings.push(`Nie udało się pobrać załączonego zdjęcia dla „${item.name}”: ${err.message}`);
+        warnings.push(`Nie udało się pobrać zdjęcia dla „${item.name}”: ${err.message}`);
       }
     }
-
-    if (updatedIds.length === 0) {
-      writeComment(`⚠️ Nie udało się dopasować załączonego zdjęcia.\n\n${warnings.map((w) => `- ${w}`).join('\n')}`);
-      writeOutput('outcome', 'comment_only');
-      writeOutput('needs_approval', 'false');
-    } else {
-      savePreviewState(state);
-      const previewComment = formatPreviewComment(state, updatedIds, warnings);
-      writeComment(previewComment);
-      appendStepSummary(previewComment);
-      writeOutput('outcome', 'preview');
-      writeOutput('needs_approval', 'true');
+  } else if ((process.env.GEMINI_API_KEY || '').trim()) {
+    for (const { key, item, variant } of targets) {
+      const prev = state.pending[key] || { version: 0, feedbackHistory: [] };
+      const nextHistory = intent.feedback
+        ? [...(prev.feedbackHistory || []), intent.feedback]
+        : [...(prev.feedbackHistory || [])];
+      try {
+        const { buffer, ext, prompt } = await generateGeminiImage(item.name, variant.label, nextHistory);
+        const nextVersion = (prev.version || 0) + 1;
+        const fileName = `${slugify(`${item.name}_${item.id}_${variant.id}`)}_v${nextVersion}.${ext}`;
+        safeWriteFile(previewDir, fileName, buffer);
+        state.pending[key] = {
+          file: fileName,
+          ext,
+          version: nextVersion,
+          feedbackHistory: nextHistory,
+          lastPrompt: prompt,
+        };
+        updatedKeys.push(key);
+      } catch (err) {
+        warnings.push(`Nie udało się ponownie wygenerować grafiki dla „${item.name}”: ${err.message}`);
+      }
     }
-    writeOutput('changed', 'false');
-    writeOutput('cleanup_preview', 'false');
-    return;
+  } else {
+    warnings.push('Brak sekretu `GEMINI_API_KEY` w ustawieniach repozytorium.');
   }
 
-  // 4. Ponowne generowanie z komentarzem / uwagami użytkownika
-  if (!(process.env.GEMINI_API_KEY || '').trim()) {
-    writeComment('⚠️ Nie można wygenerować nowej wersji — brak sekretu `GEMINI_API_KEY` w ustawieniach repozytorium. Możesz kliknąć **Approve and deploy** przy ostatnim runie lub odpisać `/bez-obrazka`.');
-    writeOutput('outcome', 'comment_only');
-    writeOutput('needs_approval', 'false');
-    writeOutput('changed', 'false');
-    writeOutput('cleanup_preview', 'false');
-    return;
-  }
-
-  const targetIds = selectTargetPendingIds(state, intent.feedback);
-  const updatedIds = [];
-  const warnings = [];
-  state.pending = state.pending || {};
-
-  for (const item of state.items) {
-    if (!targetIds.includes(item.id)) continue;
-    const prev = state.pending[item.id] || { version: 0, feedbackHistory: [] };
-    const nextHistory = intent.feedback
-      ? [...(prev.feedbackHistory || []), intent.feedback]
-      : [...(prev.feedbackHistory || [])];
-    try {
-      const { buffer, ext, prompt } = await generateGeminiImage(item.name, nextHistory);
-      const nextVersion = (prev.version || 0) + 1;
-      const fileName = `${slugify(`${item.name}_${item.id}`)}_v${nextVersion}.${ext}`;
-      safeWriteFile(previewDir, fileName, buffer);
-      state.pending[item.id] = {
-        file: fileName,
-        ext,
-        version: nextVersion,
-        feedbackHistory: nextHistory,
-        lastPrompt: prompt,
-      };
-      updatedIds.push(item.id);
-    } catch (err) {
-      warnings.push(`Nie udało się ponownie wygenerować grafiki dla „${item.name}”: ${err.message}`);
-    }
-  }
-
-  if (updatedIds.length === 0) {
-    const comment = `⚠️ Nie udało się wygenerować nowej wersji:\n\n${warnings.map((w) => `- ${w}`).join('\n')}\n\nPoprzedni podgląd pozostaje aktywny — możesz spróbować ponownie, odpisać \`/bez-obrazka\` albo zatwierdzić poprzedni run.`;
-    writeComment(comment);
-    appendStepSummary(`### Ponowne generowanie nieudane\n\n${warnings.map((w) => `- ${w}`).join('\n')}`);
+  if (updatedKeys.length === 0) {
+    writeComment(`⚠️ Nie udało się zaktualizować podglądu:\n\n${warnings.map((w) => `- ${w}`).join('\n')}`);
     writeOutput('outcome', 'comment_only');
     writeOutput('needs_approval', 'false');
   } else {
     savePreviewState(state);
-    const previewComment = formatPreviewComment(state, updatedIds, warnings);
+    const previewComment = formatPreviewComment(state, updatedKeys, warnings);
     writeComment(previewComment);
-    appendStepSummary([
-      previewComment,
-      `\n*Model obrazków:* \`${GEMINI_IMAGE_MODEL}\``,
-    ].join('\n'));
     writeOutput('outcome', 'preview');
     writeOutput('needs_approval', 'true');
   }
@@ -1268,13 +1071,9 @@ async function handleIssueComment() {
 async function main() {
   assertAuthorized();
   const mode = (process.env.ACTION_MODE || 'opened').trim();
-  if (mode === 'apply') {
-    await handleApplyApproved();
-  } else if (mode === 'comment') {
-    await handleIssueComment();
-  } else {
-    await handleIssueOpened();
-  }
+  if (mode === 'apply') await handleApplyApproved();
+  else if (mode === 'comment') await handleIssueComment();
+  else await handleIssueOpened();
 }
 
 main().catch((err) => {

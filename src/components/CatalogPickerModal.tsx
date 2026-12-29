@@ -1,87 +1,94 @@
 import { useEffect, useState } from 'react';
-import type { Category, PackingItem, Person } from '../types';
-import { personById } from '../data/persons';
-import { SVG_DRAWINGS } from '../data/svgDrawings';
+import type { CatalogItem, Category, ItemAssignment, Person } from '../domain/entities';
+import { resolveVariantForItem } from '../domain/services/graphicService';
+import { ItemGraphic } from './ItemGraphic';
 import { IconCheck, IconClose, IconPlus } from './icons';
-import { getItemImageUrl } from '../lib/imageUrl';
 
 interface CatalogPickerModalProps {
   open: boolean;
-  /** wybrane kategorie, do których możemy przypinać rzeczy */
   categories: Category[];
-  /** kontekst osoby (null = "Wszyscy") — czyje rzeczy podajemy do tej kategorii */
-  person?: Person | null;
-  /** lista aktywnych osób (np. Marek + Wspólne) */
-  activePersons?: Person[];
-  items: PackingItem[];
-  onToggleAssignment: (itemId: string, categoryId: string) => void;
+  /** Aktywne osoby, dla których możemy przypinać rzeczy z bazy */
+  targetPersons: Person[];
+  items: CatalogItem[];
+  assignments: ItemAssignment[];
+  onToggleAssignment: (
+    itemId: string,
+    personId: string,
+    categoryId: string,
+    preferredVariantId?: string,
+  ) => void;
+  onChangeVariant: (itemId: string, personId: string, variantId: string) => void;
   onCreateNew: () => void;
   onClose: () => void;
 }
 
 /**
- * Komponowanie kategorii: zaznaczamy rzeczy z katalogu,
- * które mają się w niej znaleźć. Zmiany zapisują się od razu.
- * W kontekście osoby widać tylko JEJ rzeczy.
+ * Komponowanie kategorii z bazy elementów:
+ * wybieramy osobę docelową i kategorię, a następnie zaznaczamy elementy
+ * (oraz opcjonalnie ich wariant graficzny).
  */
 export function CatalogPickerModal({
   open,
   categories,
-  person,
-  activePersons,
+  targetPersons,
   items,
+  assignments,
   onToggleAssignment,
+  onChangeVariant,
   onCreateNew,
   onClose,
 }: CatalogPickerModalProps) {
   const [targetCategoryId, setTargetCategoryId] = useState(categories[0]?.id ?? '');
+  const [targetPersonId, setTargetPersonId] = useState(targetPersons[0]?.id ?? '');
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (open && categories.length > 0 && !categories.some((c) => c.id === targetCategoryId)) {
+    if (!open) return;
+    if (categories.length > 0 && !categories.some((c) => c.id === targetCategoryId)) {
       setTargetCategoryId(categories[0].id);
     }
-  }, [open, categories, targetCategoryId]);
+    if (targetPersons.length > 0 && !targetPersons.some((p) => p.id === targetPersonId)) {
+      setTargetPersonId(targetPersons[0].id);
+    }
+    setSearch('');
+  }, [open, categories, targetPersons, targetCategoryId, targetPersonId]);
 
   const category = categories.find((c) => c.id === targetCategoryId) ?? categories[0];
+  const activePerson = targetPersons.find((p) => p.id === targetPersonId) ?? targetPersons[0];
 
-  if (!open || !category) return null;
+  if (!open || !category || !activePerson) return null;
 
-  const candidates =
-    activePersons && activePersons.length > 0
-      ? items.filter((i) => activePersons.some((p) => p.id === i.personId))
-      : person
-        ? items.filter((i) => i.personId === person.id)
-        : items;
-  const assignedCount = candidates.filter((i) => i.categoryIds.includes(category.id)).length;
+  const q = search.trim().toLowerCase();
+  const visibleItems = q
+    ? items.filter((i) => i.name.toLowerCase().includes(q))
+    : items;
+
+  const assignedSet = new Set(
+    assignments
+      .filter((a) => a.personId === activePerson.id && a.categoryId === category.id)
+      .map((a) => a.itemId),
+  );
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col">
-        <div className="flex justify-between items-center mb-1">
+      <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col gap-3">
+        <div className="flex justify-between items-center gap-2">
           <h3 className="text-xl font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
-            {category.icon} {category.name}
-            {activePersons && activePersons.length > 0 ? (
-              activePersons.map((p) => (
-                <span key={p.id} className={`text-xs font-bold px-2 py-0.5 rounded-md border ${p.color}`}>
-                  {p.icon} {p.name}
-                </span>
-              ))
-            ) : person ? (
-              <span className={`text-xs font-bold px-2 py-0.5 rounded-md border ${person.color}`}>
-                {person.icon} {person.name}
-              </span>
-            ) : null}
+            <span>{category.icon}</span>
+            <span>{category.name}</span>
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center"
+            className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
           >
             <IconClose className="w-4 h-4" />
           </button>
         </div>
 
+        {/* Wybór kategorii (gdy wybrano kilka naraz) */}
         {categories.length > 1 && (
-          <div className="flex flex-wrap gap-1.5 my-2">
+          <div className="flex flex-wrap gap-1.5">
             {categories.map((c) => {
               const active = c.id === category.id;
               return (
@@ -89,7 +96,7 @@ export function CatalogPickerModal({
                   key={c.id}
                   type="button"
                   onClick={() => setTargetCategoryId(c.id)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition flex items-center gap-1 cursor-pointer ${
                     active
                       ? `${c.color} ring-2 ring-indigo-500`
                       : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
@@ -102,70 +109,166 @@ export function CatalogPickerModal({
             })}
           </div>
         )}
-        <p className="text-xs text-slate-500 mb-4">
-          Zaznacz rzeczy z katalogu, które pakujecie w tej kategorii. Ilość ustawisz później przyciskami +/− na
-          karcie. <b>Wybrano: {assignedCount}</b>
-        </p>
+
+        {/* Wybór osoby (gdy aktywnych jest kilka) */}
+        {targetPersons.length > 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            {targetPersons.map((p) => {
+              const active = p.id === activePerson.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setTargetPersonId(p.id)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition flex items-center gap-1 cursor-pointer ${
+                    active
+                      ? `${p.color} ring-2 ring-indigo-500`
+                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{p.icon}</span>
+                  <span>{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+          <span>
+            Przypisujesz dla: <b className="text-slate-700">{activePerson.icon} {activePerson.name}</b>
+          </span>
+          <b>Wybrano: {assignedSet.size}</b>
+        </div>
+
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="🔍 Szukaj elementu w bazie..."
+          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-semibold"
+        />
 
         <div className="overflow-y-auto -mx-1 px-1 space-y-1.5 flex-1">
-          {candidates.map((item) => {
-            const assigned = item.categoryIds.includes(category.id);
-            const svg = item.svgKey ? SVG_DRAWINGS[item.svgKey] : undefined;
-            const owner = personById(item.personId);
+          {visibleItems.map((item) => {
+            const assigned = assignedSet.has(item.id);
+            const existingRow =
+              assignments.find(
+                (a) =>
+                  a.itemId === item.id &&
+                  a.personId === activePerson.id &&
+                  a.categoryId === category.id,
+              ) ??
+              assignments.find(
+                (a) => a.itemId === item.id && a.personId === activePerson.id && a.variantId,
+              );
+            const chosenVariant = resolveVariantForItem(item, existingRow?.variantId);
+
             return (
-              <button
+              <div
                 key={item.id}
-                onClick={() => onToggleAssignment(item.id, category.id)}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl border-2 text-left transition ${
+                className={`w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl border-2 transition ${
                   assigned
                     ? 'bg-emerald-50 border-emerald-400'
                     : 'bg-white border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <span
-                  className="w-10 h-10 bg-slate-50 border border-slate-100 rounded-xl p-1 flex items-center justify-center shrink-0"
-                  style={!item.aiImage && owner.svgFilter ? { filter: owner.svgFilter } : undefined}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onToggleAssignment(item.id, activePerson.id, category.id, chosenVariant.id)
+                  }
+                  className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
                 >
-                  {item.aiImage ? (
-                    <img src={getItemImageUrl(item.aiImage)} alt="" className="w-full h-full object-contain" />
-                  ) : svg ? (
-                    <span className="w-full h-full block" dangerouslySetInnerHTML={{ __html: svg }} />
-                  ) : (
-                    <span className="text-2xl">{item.emoji || '📦'}</span>
-                  )}
-                </span>
-                <span className={`flex-1 text-sm font-bold ${assigned ? 'text-emerald-900' : 'text-slate-700'}`}>
-                  {item.name}
-                  {!person && (
-                    <span className="ml-1.5 text-xs font-semibold text-slate-400" title={`Rzecz ${owner.name}`}>
-                      {owner.icon}
+                  <span className="w-10 h-10 bg-slate-50 border border-slate-100 rounded-xl p-1 flex items-center justify-center shrink-0">
+                    <ItemGraphic
+                      src={chosenVariant.src}
+                      alt={item.name}
+                      svgFilter={activePerson.svgFilter}
+                      className="w-full h-full object-contain"
+                      emojiClassName="text-2xl select-none"
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span
+                      className={`block text-sm font-bold truncate ${
+                        assigned ? 'text-emerald-900' : 'text-slate-700'
+                      }`}
+                    >
+                      {item.name}
                     </span>
+                    {chosenVariant.label && item.variants.length > 1 && (
+                      <span className="block text-[11px] text-slate-400 truncate">
+                        {chosenVariant.label}
+                      </span>
+                    )}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {item.variants.length > 1 && (
+                    <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+                      {item.variants.map((variant) => {
+                        const selected = variant.id === chosenVariant.id;
+                        return (
+                          <button
+                            key={variant.id}
+                            type="button"
+                            title={variant.label || 'Wybierz wariant'}
+                            onClick={() => onChangeVariant(item.id, activePerson.id, variant.id)}
+                            className={`w-7 h-7 rounded-lg border p-0.5 flex items-center justify-center cursor-pointer transition ${
+                              selected
+                                ? 'border-indigo-600 ring-2 ring-indigo-300 bg-indigo-50'
+                                : 'border-transparent opacity-55 hover:opacity-100'
+                            }`}
+                          >
+                            <ItemGraphic
+                              src={variant.src}
+                              alt={variant.label || item.name}
+                              svgFilter={activePerson.svgFilter}
+                              className="w-full h-full object-contain"
+                              emojiClassName="text-sm select-none"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
-                </span>
-                <span
-                  className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition ${
-                    assigned ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 bg-white'
-                  }`}
-                >
-                  {assigned && <IconCheck className="w-3.5 h-3.5" />}
-                </span>
-              </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onToggleAssignment(item.id, activePerson.id, category.id, chosenVariant.id)
+                    }
+                    aria-pressed={assigned}
+                    className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition cursor-pointer ${
+                      assigned
+                        ? 'border-emerald-500 bg-emerald-500 text-white'
+                        : 'border-slate-300 bg-white text-transparent'
+                    }`}
+                  >
+                    {assigned && <IconCheck className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
             );
           })}
 
           <button
+            type="button"
             onClick={onCreateNew}
-            className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-2xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-600 transition text-sm font-bold"
+            className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-2xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-600 transition text-sm font-bold cursor-pointer"
           >
             <IconPlus className="w-4 h-4" />
-            Stwórz nową rzecz
+            Stwórz nowy element
           </button>
         </div>
 
-        <div className="flex justify-end pt-4">
+        <div className="flex justify-end pt-2">
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md transition"
+            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md transition cursor-pointer"
           >
             Gotowe
           </button>

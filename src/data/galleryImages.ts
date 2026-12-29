@@ -10,12 +10,19 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'bidon', name: 'Bidon turystyczny / rowerowy', category: 'Termosy & Kuchnia', url: '/items/bidon.jpg' },
   { id: 'termos', name: 'Termos turystyczny', category: 'Termosy & Kuchnia', url: '/items/termos.jpg' },
   { id: 'kubek_termiczny', name: 'Kubek termiczny z ustnikiem', category: 'Termosy & Kuchnia', url: '/items/kubek_termiczny.jpg' },
+  { id: 'termos_obiadowy', name: 'Termos obiadowy (food jar)', category: 'Termosy & Kuchnia', url: '/items/termos_obiadowy.jpg' },
   { id: 'menazka', name: 'Menażka turystyczna (zestaw biwakowy)', category: 'Termosy & Kuchnia', url: '/items/menazka.jpg' },
+  { id: 'jedzenie_aga', name: 'Jedzenie na podróż (wariant 1)', category: 'Termosy & Kuchnia', url: '/items/jedzenie_na_podroz_custom_1798113798920.jpg' },
+  { id: 'jedzenie_marek', name: 'Jedzenie na podróż (wariant 2)', category: 'Termosy & Kuchnia', url: '/items/jedzenie_na_podroz_custom_1798113820003.jpg' },
+  { id: 'jedzenie_tymek', name: 'Jedzenie na podróż (wariant 3)', category: 'Termosy & Kuchnia', url: '/items/jedzenie_na_podroz_custom_1798113844081.jpg' },
+  { id: 'jedzenie_ania', name: 'Jedzenie na podróż (wariant 4)', category: 'Termosy & Kuchnia', url: '/items/jedzenie_na_podroz_custom_1798114615324.jpg' },
 
   // ——— 🍾 Korkociągi & Narzędzia ———
   { id: 'scyzoryk', name: 'Scyzoryk turystyczny (wielofunkcyjny)', category: 'Akcesoria & Narzędzia', url: '/items/scyzoryk.jpg' },
   { id: 'otwieracz_do_wina', name: 'Otwieracz do wina (trybuszon)', category: 'Akcesoria & Narzędzia', url: '/items/otwieracz_do_wina.jpg' },
   { id: 'korkociag_motylkowy', name: 'Korkociąg skrzydełkowy (motylkowy)', category: 'Akcesoria & Narzędzia', url: '/items/korkociag_motylkowy.jpg' },
+  { id: 'korkociag_drewniany', name: 'Korkociąg drewniany', category: 'Akcesoria & Narzędzia', url: '/items/korkociag_drewniany.jpg' },
+  { id: 'korkociag_kelnerski', name: 'Korkociąg kelnerski', category: 'Akcesoria & Narzędzia', url: '/items/korkociag_kelnerski.jpg' },
 
   // ——— 💡 Oświetlenie & Lampki ———
   { id: 'lampka_czolowka', name: 'Lampka czołówka (outdoor)', category: 'Oświetlenie & Biwak', url: '/items/lampka_czolowka.jpg' },
@@ -25,6 +32,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   // ——— 🩹 Apteczka & Pierwsza pomoc ———
   { id: 'lekarstwa', name: 'Apteczka / leki podręczne', category: 'Apteczka & Zdrowie', url: '/items/lekarstwa.jpg' },
   { id: 'bandaze', name: 'Bandaże medyczne (rolka)', category: 'Apteczka & Zdrowie', url: '/items/bandaze.jpg' },
+  { id: 'bandaz_elastyczny', name: 'Bandaż elastyczny z zapinką', category: 'Apteczka & Zdrowie', url: '/items/bandaz_elastyczny.jpg' },
   { id: 'bandaz_kompres', name: 'Kompres gazowy opatrunkowy', category: 'Apteczka & Zdrowie', url: '/items/bandaz_kompres.jpg' },
 
   // ——— 🧺 Pranie & Ogień & Gospodarcze ———
@@ -32,10 +40,13 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'proszek_pudelko', name: 'Proszek do prania (pudełko z miarką)', category: 'Gospodarcze', url: '/items/proszek_pudelko.jpg' },
   { id: 'proszek_plyn', name: 'Płyn do prania (butelka)', category: 'Gospodarcze', url: '/items/proszek_plyn.jpg' },
   { id: 'zapalniczka_czerwona', name: 'Zapalniczka piezoelektryczna', category: 'Gospodarcze', url: '/items/zapalniczka_czerwona.jpg' },
+  { id: 'zapalniczka_metalowa', name: 'Zapalniczka metalowa (benzynowa)', category: 'Gospodarcze', url: '/items/zapalniczka_metalowa.jpg' },
 
   // ——— 🛌 Śpiwory & Biwak ———
   { id: 'koc_czarny', name: 'Koc czarny (polarowy)', category: 'Biwak & Turystyka', url: '/items/koc_czarny.jpg' },
   { id: 'koc_plazowy', name: 'Koc plażowy / piknikowy (z rączką)', category: 'Biwak & Turystyka', url: '/items/koc_plazowy.jpg' },
+  { id: 'koc_pleciony', name: 'Koc pleciony', category: 'Biwak & Turystyka', url: '/items/koc_pleciony.jpg' },
+  { id: 'koc_turystyczny', name: 'Koc turystyczny', category: 'Biwak & Turystyka', url: '/items/koc_turystyczny.jpg' },
   { id: 'spiwor_mumia', name: 'Śpiwór trekkingowy (mumia)', category: 'Biwak & Turystyka', url: '/items/spiwor_mumia.jpg' },
   { id: 'spiwor_koldra', name: 'Śpiwór turystyczny (kołdra)', category: 'Biwak & Turystyka', url: '/items/spiwor_koldra.jpg' },
   { id: 'spiwor_kompresyjny', name: 'Śpiwór w worku kompresyjnym', category: 'Biwak & Turystyka', url: '/items/spiwor_kompresyjny.jpg' },
@@ -43,6 +54,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   // ——— 🧢 Czapki & Nakrycia głowy ———
   { id: 'gruba_czapka_zima', name: 'Gruba czapka zimowa z pomponem', category: 'Czapki & Nakrycia głowy', url: '/items/gruba_czapka_zima.jpg' },
   { id: 'czapka_daszek', name: 'Czapka z daszkiem (dynamiczny styl 3/4)', category: 'Czapki & Nakrycia głowy', url: '/items/czapka_daszek.jpg' },
+  { id: 'czapka_daszek_v2', name: 'Czapka z daszkiem (wariant 2)', category: 'Czapki & Nakrycia głowy', url: '/items/czapka_daszek_v2.jpg' },
   { id: 'szalik_komin', name: 'Szalik wełniany & Komin polarowy', category: 'Czapki & Nakrycia głowy', url: '/items/szalik_komin.jpg' },
   { id: 'okulary_aga', name: 'Okulary słoneczne prostokątne czarne (Aga)', category: 'Akcesoria & Narzędzia', url: '/items/okulary_aga.jpg' },
 
@@ -82,6 +94,10 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'rekawiczki_rowerowe', name: 'Rękawiczki rowerowe (bez palców)', category: 'Odzież & Przeciwdeszczowe', url: '/items/rekawiczki_rowerowe.jpg' },
   { id: 'softshell_koralowy', name: 'Kurtka Softshell (koralowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_koralowy.jpg' },
   { id: 'softshell_grafitowy', name: 'Kurtka Softshell męska (grafitowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_grafitowy.jpg' },
+  { id: 'softshell_turkusowy', name: 'Kurtka Softshell (turkusowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/softshell_turkusowy.jpg' },
+  { id: 'spodnie_dresowe', name: 'Spodnie dresowe', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodnie_dresowe_custom_1798007767915.jpg' },
+  { id: 'krawat', name: 'Krawat elegancki', category: 'Odzież & Przeciwdeszczowe', url: '/items/krawat_custom_1798398801785.jpg' },
+  { id: 'pasek_do_spodni', name: 'Pasek do spodni', category: 'Odzież & Przeciwdeszczowe', url: '/items/pasek_do_spodni_custom_1798113989366.jpg' },
   { id: 'peleryna_zolta', name: 'Płaszcz przeciwdeszczowy (żółty)', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_zolta.jpg' },
   { id: 'peleryna_oliwkowa', name: 'Peleryna poncho (oliwkowa)', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_oliwkowa.jpg' },
   { id: 'peleryna_przezroczysta', name: 'Peleryna przeciwdeszczowa przezroczysta', category: 'Odzież & Przeciwdeszczowe', url: '/items/peleryna_przezroczysta.jpg' },
@@ -106,6 +122,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'odziez_termiczna_ania', name: 'Odzież termiczna dziewczęca (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/odziez_termiczna_ania.jpg' },
 
   // ——— 🏖️ Ręczniki & Kąpiel ———
+  { id: 'recznik_klasyczny', name: 'Ręcznik klasyczny', category: 'Ręczniki & Kąpiel', url: '/items/recznik.jpg' },
   { id: 'recznik_frotte', name: 'Ręcznik kąpielowy frotte (turkusowy)', category: 'Ręczniki & Kąpiel', url: '/items/recznik_frotte.jpg' },
   { id: 'recznik_mikrofibra', name: 'Ręcznik szybkoschnący (mikrofibra)', category: 'Ręczniki & Kąpiel', url: '/items/recznik_mikrofibra.jpg' },
   { id: 'recznik_plazowy', name: 'Ręcznik plażowy w pasy cabana', category: 'Ręczniki & Kąpiel', url: '/items/recznik_plazowy.jpg' },
@@ -117,6 +134,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'maska_nurkowanie', name: 'Maska i rurka do nurkowania', category: 'Basen & Pływanie', url: '/items/maska_nurkowanie.png' },
   { id: 'klapki', name: 'Klapki basenowe / Japonki', category: 'Basen & Pływanie', url: '/items/klapki.jpg' },
   { id: 'czepek_rozowy', name: 'Czepek basenowy różowy (Ania)', category: 'Basen & Pływanie', url: '/items/czepek_rozowy.jpg' },
+  { id: 'czepek_blekitny', name: 'Czepek basenowy błękitny', category: 'Basen & Pływanie', url: '/items/czepek_blekitny.jpg' },
   { id: 'czepek_sportowy', name: 'Czepek basenowy sportowy (Marek)', category: 'Basen & Pływanie', url: '/items/czepek_sportowy.jpg' },
   { id: 'kapielowki_marek', name: 'Kąpielówki męskie (Marek)', category: 'Basen & Pływanie', url: '/items/kapielowki_marek.jpg' },
 
@@ -138,6 +156,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'ladowarka_usbc_gan', name: 'Ładowarka wieloportowa GaN', category: 'Elektronika & Kable', url: '/items/ladowarka_usbc_gan.jpg' },
   { id: 'kabel_usbc', name: 'Kabel USB-C w oplocie', category: 'Elektronika & Kable', url: '/items/kabel_usbc.jpg' },
   { id: 'ladowarka_apple_watch', name: 'Ładowarka Apple Watch', category: 'Elektronika & Kable', url: '/items/ladowarka_apple_watch.jpg' },
+  { id: 'zegarek_smartwatch', name: 'Zegarek SmartWatch', category: 'Elektronika & Kable', url: '/items/zegarek_smartwatch_custom_1798113910237.jpg' },
   { id: 'baterie_aa_aaa', name: 'Baterie AA/AAA', category: 'Elektronika & Kable', url: '/items/baterie_aa_aaa.jpg' },
   { id: 'ladowarka_baterii', name: 'Ładowarka do baterii AA/AAA', category: 'Elektronika & Kable', url: '/items/ladowarka_baterii.jpg' },
 
@@ -161,4 +180,5 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'kredki', name: 'Kredki w piórniku (Ania)', category: 'Dziecięce & Zabawa', url: '/items/kredki.jpg' },
   { id: 'piornik', name: 'Piórnik szkolny z chmurką (Ania)', category: 'Dziecięce & Zabawa', url: '/items/piornik.jpg' },
   { id: 'loki_toki', name: 'Loki-toki / Walkie-talkie (Ania)', category: 'Dziecięce & Zabawa', url: '/items/loki_toki.jpg' },
+  { id: 'pilka_do_usypiania', name: 'Piłka do usypiania', category: 'Niemowlę & Dziecko', url: '/items/pilka_do_usypiania_custom_1798003980929.jpg' },
 ];

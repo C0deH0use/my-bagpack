@@ -13,7 +13,6 @@ interface ActiveTripCardProps {
   tripsCount: number;
   progress: TripParticipantProgress[];
   activePersonId: string;
-  catalogMode: boolean;
   onFocusParticipant: (personId: string) => void;
   onUpdateFromCurrent: () => void;
   onEdit: () => void;
@@ -26,7 +25,6 @@ export function ActiveTripCard({
   tripsCount,
   progress,
   activePersonId,
-  catalogMode,
   onFocusParticipant,
   onUpdateFromCurrent,
   onEdit,
@@ -96,7 +94,7 @@ export function ActiveTripCard({
       </div>
 
       {/* Dolny rząd: klikalne mini-karty postępu każdego uczestnika */}
-      {!catalogMode && progress.length > 0 && (
+      {progress.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
           {progress.map(({ person, packed, total, isDone }) => {
             const pct = total > 0 ? Math.round((packed / total) * 100) : 0;

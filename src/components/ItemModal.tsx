@@ -1,115 +1,227 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PackingItem } from '../types';
-import type { ItemFormValues } from '../hooks/usePackingList';
-import { ALL_CATEGORY_ID } from '../data/categories';
-import { PERSONS } from '../data/persons';
+import type {
+  CatalogItem,
+  ItemAssignment,
+  ItemFormValues,
+  Person,
+  PersonRelationDraft,
+  VariantDraft,
+} from '../domain/entities';
+import { CATEGORIES } from '../data/categories';
 import { EMOJI_LIST } from '../data/emojiList';
-import { SVG_DRAWINGS } from '../data/svgDrawings';
 import { GALLERY_IMAGES } from '../data/galleryImages';
-import { CategoryMultiSelect } from './CategoryMultiSelect';
-import { IconCheck, IconClose } from './icons';
+import { SVG_DRAWINGS } from '../data/svgDrawings';
+import { describeGraphicSrc, saveLocalMedia } from '../domain/services/graphicService';
 import { AI_FEATURE_ENABLED, isAiConfigured } from '../lib/ai/config';
 import { getItemImageUrl } from '../lib/imageUrl';
-
-/** Wybrana grafika: rysunek SVG, emoji, ilustracja 2D Cartoon albo wygenerowanie przez AI */
-type IconChoice =
-  | { kind: 'svg'; key: string }
-  | { kind: 'emoji'; value: string }
-  | { kind: 'ai'; url: string }
-  | { kind: 'generate' };
+import { ItemGraphic } from './ItemGraphic';
+import { IconCheck, IconClose, IconEdit, IconPlus, IconTrash } from './icons';
 
 interface ItemModalProps {
   open: boolean;
-  editingItem: PackingItem | null;
+  editingItem: CatalogItem | null;
+  persons: Person[];
+  assignments: ItemAssignment[];
   defaultCategoryIds: string[];
-  /** domyślny właściciel nowej rzeczy (bieżący kontekst osoby) */
   defaultPersonId: string;
   onClose: () => void;
   onSubmit: (values: ItemFormValues, id?: string) => void;
 }
 
-/**
- * Rzecz w katalogu to grafika + nazwa + właściciel + (opcjonalne) kategorie
- * z multi-selecta. Ilość ustawia się przyciskami +/− na karcie na głównym ekranie.
- */
-export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPersonId, onClose, onSubmit }: ItemModalProps) {
+type ModalTab = 'item' | 'relations';
+type RelationSubTab = 'variants' | 'categories';
+type GraphicSourceTab = 'gallery' | 'ai' | 'svg' | 'emoji';
+
+export function ItemModal({
+  open,
+  editingItem,
+  persons,
+  assignments,
+  defaultCategoryIds,
+  defaultPersonId,
+  onClose,
+  onSubmit,
+}: ItemModalProps) {
+  const [activeTab, setActiveTab] = useState<ModalTab>('item');
+  const [relationSubTab, setRelationSubTab] = useState<RelationSubTab>('variants');
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState<IconChoice>({ kind: 'emoji', value: EMOJI_LIST[0] });
-  const [activeGraphicTab, setActiveGraphicTab] = useState<'ai' | 'generate' | 'svg' | 'emoji'>('ai');
+  const [variants, setVariants] = useState<VariantDraft[]>([]);
+  const [defaultVariantId, setDefaultVariantId] = useState('');
+  const [relations, setRelations] = useState<PersonRelationDraft[]>([]);
+
+  // Stan inline wyboru grafiki (otwiera się od razu przy "+ Dodaj wariant graficzny" lub ikonie edycji)
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<'add' | 'edit'>('add');
+  const [editingVariantId, setEditingVariantId] = useState<string | null>(null);
+  const [variantLabelDraft, setVariantLabelDraft] = useState('');
+  const [sourceTab, setSourceTab] = useState<GraphicSourceTab>('gallery');
   const [gallerySearch, setGallerySearch] = useState('');
-  const [galleryCategory, setGalleryCategory] = useState<string>('all');
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
-  const [personId, setPersonId] = useState(defaultPersonId);
+  const [galleryCategory, setGalleryCategory] = useState('all');
+  const [aiPromptDraft, setAiPromptDraft] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiFailure, setAiFailure] = useState('');
   const [aiAvailable, setAiAvailable] = useState(false);
-  const [imagePrompt, setImagePrompt] = useState('');
 
-  // Za każdym otwarciem ustawiamy pola od nowa (edycja albo dodawanie)
   useEffect(() => {
     if (!open) return;
-    setName(editingItem?.name ?? '');
-    const initialIcon: IconChoice = editingItem?.aiImage
-      ? { kind: 'ai', url: editingItem.aiImage }
-      : editingItem?.svgKey
-        ? { kind: 'svg', key: editingItem.svgKey }
-        : { kind: 'emoji', value: editingItem?.emoji || EMOJI_LIST[0] };
-    setIcon(initialIcon);
-    setActiveGraphicTab(initialIcon.kind === 'ai' ? 'ai' : initialIcon.kind === 'svg' ? 'svg' : 'ai');
+
+    setActiveTab('item');
+    setRelationSubTab(editingItem && editingItem.variants.length > 1 ? 'variants' : 'categories');
+    setPickerOpen(false);
+    setEditingVariantId(null);
+    setVariantLabelDraft('');
     setGallerySearch('');
     setGalleryCategory('all');
-    setAiAvailable(AI_FEATURE_ENABLED && isAiConfigured());
+    setAiPromptDraft('');
     setAiBusy(false);
     setAiFailure('');
-    setImagePrompt('');
-    // nowa rzecz: bieżące wybrane kategorie są od razu zaznaczone; w katalogu — nic
-    setSelectedCategoryIds(
-      editingItem
-        ? [...editingItem.categoryIds]
-        : defaultCategoryIds.filter((id) => id !== ALL_CATEGORY_ID),
-    );
-    setPersonId(editingItem?.personId ?? defaultPersonId);
-    // defaultCategoryIds/defaultPersonId celowo pomijamy — liczy się moment otwarcia
+    setAiAvailable(AI_FEATURE_ENABLED && isAiConfigured());
+
+    if (editingItem) {
+      setName(editingItem.name);
+      const nextVariants: VariantDraft[] = editingItem.variants.map((v) => ({
+        id: v.id,
+        label: v.label,
+        src: v.src,
+      }));
+      setVariants(nextVariants);
+      const defId = editingItem.defaultVariantId || nextVariants[0]?.id || 'default';
+      setDefaultVariantId(defId);
+
+      const itemAssignments = assignments.filter((a) => a.itemId === editingItem.id);
+      const nextRelations: PersonRelationDraft[] = persons.map((p) => {
+        const rows = itemAssignments.filter((a) => a.personId === p.id);
+        const categoryIds = [...new Set(rows.map((r) => r.categoryId))];
+        const chosenVariant = rows.find((r) => r.variantId)?.variantId ?? defId;
+        return {
+          personId: p.id,
+          categoryIds,
+          variantId: nextVariants.some((v) => v.id === chosenVariant) ? chosenVariant : defId,
+        };
+      });
+      setRelations(nextRelations);
+    } else {
+      setName('');
+      const initialVariant: VariantDraft = {
+        id: 'default',
+        src: `emoji:${EMOJI_LIST[0]}`,
+      };
+      setVariants([initialVariant]);
+      setDefaultVariantId(initialVariant.id);
+
+      const activeCats = [...defaultCategoryIds];
+      const targetPerson = persons.some((p) => p.id === defaultPersonId)
+        ? defaultPersonId
+        : persons[0]?.id ?? '';
+      const nextRelations: PersonRelationDraft[] = persons.map((p) => ({
+        personId: p.id,
+        categoryIds: p.id === targetPerson ? [...activeCats] : [],
+        variantId: initialVariant.id,
+      }));
+      setRelations(nextRelations);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const galleryCategories = useMemo(() => {
-    const cats = Array.from(new Set(GALLERY_IMAGES.map((img) => img.category)));
-    return ['all', ...cats];
-  }, []);
+  const galleryCategories = useMemo(
+    () => ['all', ...Array.from(new Set(GALLERY_IMAGES.map((img) => img.category)))],
+    [],
+  );
 
   const filteredGalleryImages = useMemo(() => {
     const q = gallerySearch.trim().toLowerCase();
     return GALLERY_IMAGES.filter((img) => {
-      const matchesCategory = galleryCategory === 'all' || img.category === galleryCategory;
-      const matchesSearch =
+      const matchesCat = galleryCategory === 'all' || img.category === galleryCategory;
+      const matchesQuery =
         !q ||
         img.name.toLowerCase().includes(q) ||
         img.category.toLowerCase().includes(q) ||
         img.id.toLowerCase().includes(q);
-      return matchesCategory && matchesSearch;
+      return matchesCat && matchesQuery;
     });
   }, [gallerySearch, galleryCategory]);
 
   if (!open) return null;
 
-  const toggleCategory = (categoryId: string) => {
-    setSelectedCategoryIds((prev) =>
-      prev.includes(categoryId) ? prev.filter((c) => c !== categoryId) : [...prev, categoryId],
-    );
+  const totalRelationsCount = relations.reduce((sum, r) => sum + r.categoryIds.length, 0);
+  const activePeopleCount = relations.filter((r) => r.categoryIds.length > 0).length;
+
+  const openAddVariantPicker = () => {
+    setPickerMode('add');
+    setEditingVariantId(null);
+    setVariantLabelDraft('');
+    setAiPromptDraft('');
+    setSourceTab('gallery');
+    setPickerOpen(true);
   };
 
-  /** Rysuje obrazek AI dla wpisanej nazwy (przy okazji loguje przez Google). */
-  const handleGenerateAi = async () => {
-    const trimmed = name.trim();
-    if (!AI_FEATURE_ENABLED || !trimmed || aiBusy) return;
+  const openEditVariantPicker = (variant: VariantDraft) => {
+    setPickerMode('edit');
+    setEditingVariantId(variant.id);
+    setVariantLabelDraft(variant.label ?? '');
+    setAiPromptDraft(variant.imagePrompt ?? '');
+    setSourceTab(variant.generateAiImage ? 'ai' : variant.src.startsWith('svg:') ? 'svg' : variant.src.startsWith('emoji:') ? 'emoji' : 'gallery');
+    setPickerOpen(true);
+  };
+
+  const commitVariantChoice = (
+    src: string,
+    suggestedLabel?: string,
+    aiOptions?: { generateAiImage?: boolean; imagePrompt?: string },
+  ) => {
+    const cleanLabel = variantLabelDraft.trim() || suggestedLabel?.trim() || undefined;
+
+    if (pickerMode === 'edit' && editingVariantId) {
+      setVariants((prev) =>
+        prev.map((v) => {
+          if (v.id !== editingVariantId) return v;
+          return {
+            ...v,
+            ...(cleanLabel ? { label: cleanLabel } : {}),
+            src: aiOptions?.generateAiImage ? v.src : src,
+            ...(aiOptions?.generateAiImage
+              ? {
+                  generateAiImage: true,
+                  ...(aiOptions.imagePrompt ? { imagePrompt: aiOptions.imagePrompt } : {}),
+                }
+              : { generateAiImage: false, imagePrompt: undefined }),
+          };
+        }),
+      );
+    } else {
+      const newId = `v-${Date.now().toString(36)}`;
+      const nextVariant: VariantDraft = {
+        id: newId,
+        ...(cleanLabel ? { label: cleanLabel } : {}),
+        src,
+        ...(aiOptions?.generateAiImage
+          ? {
+              generateAiImage: true,
+              ...(aiOptions.imagePrompt ? { imagePrompt: aiOptions.imagePrompt } : {}),
+            }
+          : {}),
+      };
+      setVariants((prev) => [...prev, nextVariant]);
+    }
+
+    setPickerOpen(false);
+    setEditingVariantId(null);
+  };
+
+  const handleBrowserGenerateAi = async () => {
+    const query = (aiPromptDraft.trim() || name.trim()).trim();
+    if (!AI_FEATURE_ENABLED || !query || aiBusy) return;
     setAiBusy(true);
     setAiFailure('');
     try {
       const { generateItemPicture } = await import('../lib/ai/imageGraph');
-      const result = await generateItemPicture(trimmed);
-      if (result.image) setIcon({ kind: 'ai', url: result.image });
-      else setAiFailure(result.failure || 'nie udało się narysować obrazka');
+      const result = await generateItemPicture(query);
+      if (result.image) {
+        const localSrc = saveLocalMedia(`ai_${Date.now().toString(36)}`, result.image);
+        commitVariantChoice(localSrc, variantLabelDraft.trim() || undefined);
+      } else {
+        setAiFailure(result.failure || 'Nie udało się narysować obrazka.');
+      }
     } catch (e) {
       setAiFailure(e instanceof Error ? e.message : String(e));
     } finally {
@@ -117,467 +229,731 @@ export function ItemModal({ open, editingItem, defaultCategoryIds, defaultPerson
     }
   };
 
+  const removeVariant = (variantId: string) => {
+    if (variants.length <= 1) return;
+    const remaining = variants.filter((v) => v.id !== variantId);
+    const nextDefault =
+      defaultVariantId === variantId ? remaining[0].id : defaultVariantId;
+    setVariants(remaining);
+    setDefaultVariantId(nextDefault);
+    setRelations((prev) =>
+      prev.map((r) => (r.variantId === variantId ? { ...r, variantId: nextDefault } : r)),
+    );
+    if (editingVariantId === variantId) {
+      setPickerOpen(false);
+      setEditingVariantId(null);
+    }
+  };
+
+  const updateVariantLabel = (variantId: string, label: string) => {
+    setVariants((prev) =>
+      prev.map((v) => (v.id === variantId ? { ...v, label } : v)),
+    );
+  };
+
+  const setPersonVariant = (personId: string, variantId: string) => {
+    setRelations((prev) =>
+      prev.map((r) => (r.personId === personId ? { ...r, variantId } : r)),
+    );
+  };
+
+  const togglePersonCategory = (personId: string, categoryId: string) => {
+    setRelations((prev) =>
+      prev.map((r) => {
+        if (r.personId !== personId) return r;
+        const has = r.categoryIds.includes(categoryId);
+        return {
+          ...r,
+          categoryIds: has
+            ? r.categoryIds.filter((c) => c !== categoryId)
+            : [...r.categoryIds, categoryId],
+        };
+      }),
+    );
+  };
+
+  const toggleAllCategoriesForPerson = (personId: string) => {
+    setRelations((prev) =>
+      prev.map((r) => {
+        if (r.personId !== personId) return r;
+        const allSelected = r.categoryIds.length === CATEGORIES.length;
+        return {
+          ...r,
+          categoryIds: allSelected ? [] : CATEGORIES.map((c) => c.id),
+        };
+      }),
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return;
-    const isGenerate = icon.kind === 'generate';
-    const trimmedPrompt = imagePrompt.trim();
+    if (!trimmed || variants.length === 0) return;
     onSubmit(
       {
         name: trimmed,
-        emoji: icon.kind === 'emoji' ? icon.value : editingItem?.emoji || '📦',
-        svgKey: icon.kind === 'svg' ? icon.key : isGenerate ? editingItem?.svgKey || '' : '',
-        // Przy wyborze „Wygeneruj AI” zachowujemy dotychczasowy obrazek jako domyślny do czasu zatwierdzenia Issue
-        aiImage: icon.kind === 'ai' ? icon.url : isGenerate ? editingItem?.aiImage || '' : '',
-        personId,
-        categoryIds: selectedCategoryIds,
-        ...(isGenerate ? { generateAiImage: true } : {}),
-        ...(isGenerate && trimmedPrompt ? { imagePrompt: trimmedPrompt } : {}),
+        defaultVariantId: variants.some((v) => v.id === defaultVariantId)
+          ? defaultVariantId
+          : variants[0].id,
+        variants,
+        relations,
       },
       editingItem?.id,
     );
   };
 
-  const isSelected = (option: IconChoice) => {
-    if (option.kind === 'generate') return icon.kind === 'generate';
-    if (option.kind === 'ai') return icon.kind === 'ai' && icon.url === option.url;
-    if (option.kind === 'svg') return icon.kind === 'svg' && icon.key === option.key;
-    return icon.kind === 'emoji' && icon.value === option.value;
-  };
-
-  const optionClasses = (selected: boolean) =>
-    `rounded-xl hover:bg-indigo-100 transition border flex items-center justify-center ${
-      selected ? 'bg-indigo-100 border-indigo-400' : 'border-transparent'
-    }`;
-
   return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
-      <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-xl font-bold text-slate-800">
-            {editingItem ? 'Edytuj rzecz' : 'Dodaj nową rzecz'}
-          </h3>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center cursor-pointer transition"
-          >
-            <IconClose className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Nazwa rzeczy</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="np. Spodnie długie, Maskotka..."
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800"
-            />
-          </div>
-
-          {/* Wybór grafiki / ikonki */}
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
-              Grafika rzeczy
-            </label>
-
-            {/* Podgląd aktualnie wybranej grafiki */}
-            <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-2xl mb-3">
-              <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1.5 shrink-0 shadow-xs overflow-hidden">
-                {icon.kind === 'ai' ? (
-                  <img src={getItemImageUrl(icon.url)} alt="Wybrana grafika" className="w-full h-full object-contain" />
-                ) : icon.kind === 'generate' && editingItem?.aiImage ? (
-                  <img src={getItemImageUrl(editingItem.aiImage)} alt="Aktualna grafika" className="w-full h-full object-contain" />
-                ) : icon.kind === 'generate' && editingItem?.svgKey ? (
-                  <div
-                    className="w-full h-full p-0.5"
-                    dangerouslySetInnerHTML={{ __html: SVG_DRAWINGS[editingItem.svgKey] || '' }}
-                  />
-                ) : icon.kind === 'generate' ? (
-                  <span className="text-3xl select-none">{editingItem?.emoji || '✨'}</span>
-                ) : icon.kind === 'svg' ? (
-                  <div
-                    className="w-full h-full p-0.5"
-                    dangerouslySetInnerHTML={{ __html: SVG_DRAWINGS[icon.key] || '' }}
-                  />
-                ) : (
-                  <span className="text-3xl select-none">{icon.value}</span>
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                  {icon.kind === 'ai'
-                    ? '🌟 Ilustracja 2D Cartoon'
-                    : icon.kind === 'generate'
-                    ? '✨ Wygeneruj grafikę AI'
-                    : icon.kind === 'svg'
-                    ? '✏️ Rysunek wektorowy'
-                    : '😀 Emotka'}
-                </div>
-                <div className="text-sm font-bold text-slate-800 truncate">
-                  {icon.kind === 'ai'
-                    ? GALLERY_IMAGES.find((g) => g.url === icon.url)?.name ?? 'Ilustracja 2D'
-                    : icon.kind === 'generate'
-                    ? 'Nowa ilustracja 2D z nazwy'
-                    : icon.kind === 'svg'
-                    ? `Wektor: ${icon.key}`
-                    : `Emoji: ${icon.value}`}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {icon.kind === 'ai'
-                    ? GALLERY_IMAGES.find((g) => g.url === icon.url)?.category ?? 'Katalog grafik'
-                    : icon.kind === 'generate'
-                    ? 'Powstanie w GitHub Issue do akceptacji przed zapisem'
-                    : 'Kliknij poniżej, aby wybrać inną'}
-                </div>
-              </div>
-              {icon.kind !== 'emoji' && (
-                <button
-                  type="button"
-                  onClick={() => setIcon({ kind: 'emoji', value: EMOJI_LIST[0] })}
-                  className="text-xs text-slate-400 hover:text-rose-600 font-semibold px-2 py-1 rounded-lg hover:bg-slate-200/60 transition shrink-0 cursor-pointer"
-                  title="Przywróć standardowe emoji"
-                >
-                  Usuń grafikę
-                </button>
-              )}
-            </div>
-
-            {/* Przełącznik zakładek */}
-            <div className="flex gap-1 p-1 bg-slate-100 rounded-xl mb-2.5">
-              <button
-                type="button"
-                onClick={() => setActiveGraphicTab('ai')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
-                  activeGraphicTab === 'ai'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>🌟 Ilustracje</span>
-                <span className="text-[10px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-full font-bold">
-                  {GALLERY_IMAGES.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveGraphicTab('generate')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
-                  activeGraphicTab === 'generate'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>✨ Wygeneruj AI</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveGraphicTab('svg')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
-                  activeGraphicTab === 'svg'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>✏️ Wektor</span>
-                <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full font-bold">
-                  {Object.keys(SVG_DRAWINGS).length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveGraphicTab('emoji')}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer ${
-                  activeGraphicTab === 'emoji'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>😀 Emoji</span>
-                <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full font-bold">
-                  {EMOJI_LIST.length}
-                </span>
-              </button>
-            </div>
-
-            {/* Zawartość zakładki: Ilustracje 2D */}
-            {activeGraphicTab === 'ai' && (
-              <div className="space-y-2 p-2.5 border border-slate-200 rounded-2xl bg-slate-50">
-                {/* Wyszukiwarka */}
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={gallerySearch}
-                    onChange={(e) => setGallerySearch(e.target.value)}
-                    placeholder="🔍 Szukaj ilustracji (np. termos, czepek, kurtka, szlafrok...)"
-                    className="w-full text-xs px-3 py-2 pr-7 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs"
-                  />
-                  {gallerySearch && (
-                    <button
-                      type="button"
-                      onClick={() => setGallerySearch('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-
-                {/* Filtry kategorii */}
-                <div
-                  className="flex gap-1.5 overflow-x-auto py-1 px-0.5 text-[11px] no-scrollbar scroll-smooth"
-                  onWheel={(e) => {
-                    if (e.deltaY !== 0) {
-                      e.currentTarget.scrollLeft += e.deltaY;
-                    }
-                  }}
-                >
-                  {galleryCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setGalleryCategory(cat)}
-                      className={`px-2.5 py-1 rounded-lg shrink-0 font-medium transition cursor-pointer select-none ${
-                        galleryCategory === cat
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {cat === 'all' ? 'Wszystkie' : cat}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Siatka ilustracji */}
-                <div className="grid grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
-                  {filteredGalleryImages.map((img) => {
-                    const selected = isSelected({ kind: 'ai', url: img.url });
-                    return (
-                      <button
-                        key={img.id}
-                        type="button"
-                        onClick={() => setIcon({ kind: 'ai', url: img.url })}
-                        className={`relative flex flex-col items-center justify-between p-2 rounded-xl transition bg-white border text-left group cursor-pointer ${
-                          selected
-                            ? 'border-indigo-600 ring-2 ring-indigo-400 bg-indigo-50/60 shadow-sm'
-                            : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        {selected && (
-                          <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-xs z-10">
-                            <IconCheck className="w-2.5 h-2.5" />
-                          </span>
-                        )}
-                        <div className="w-14 h-14 flex items-center justify-center p-0.5 mb-1 shrink-0">
-                          <img
-                            src={getItemImageUrl(img.url)}
-                            alt={img.name}
-                            className="w-full h-full object-contain drop-shadow-xs group-hover:scale-105 transition-transform"
-                          />
-                        </div>
-                        <span className="text-[10px] font-semibold text-slate-700 text-center line-clamp-2 leading-tight w-full">
-                          {img.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {filteredGalleryImages.length === 0 && (
-                    <div className="col-span-4 py-8 text-center text-xs text-slate-400 space-y-2">
-                      <div>Brak ilustracji pasujących do „{gallerySearch}”</div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIcon({ kind: 'generate' });
-                          setActiveGraphicTab('generate');
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer"
-                      >
-                        ✨ Wygeneruj grafikę przez AI
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                  <span>Nie ma odpowiedniej grafiki?</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIcon({ kind: 'generate' });
-                      setActiveGraphicTab('generate');
-                    }}
-                    className="font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                  >
-                    ✨ Wygeneruj grafikę przez AI
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Zawartość zakładki: Wygeneruj AI */}
-            {activeGraphicTab === 'generate' && (
-              <div className="p-4 border border-indigo-200 rounded-2xl bg-indigo-50/70 space-y-3">
-                <div className="space-y-1">
-                  <div className="text-sm font-bold text-slate-800">
-                    ✨ Wygeneruj nową ilustrację 2D Cartoon
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {editingItem
-                      ? 'Do czasu zatwierdzenia nowej grafiki przyciskiem Approve zachowamy dotychczasową jako domyślną. '
-                      : 'Do czasu wygenerowania i zatwierdzenia grafiki przyciskiem Approve rzecz pokaże domyślną ikonę. '}
-                    Po kliknięciu <strong>Zapisz rzecz</strong> od razu otworzymy gotowe GitHub Issue (
-                    <code>{editingItem ? 'UPDATE' : 'CREATE'}</code>) dla{' '}
-                    {name.trim() ? <strong>„{name.trim()}”</strong> : 'tej rzeczy'}.
-                  </p>
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="ai-image-prompt"
-                    className="block text-[11px] font-bold uppercase text-slate-500"
-                  >
-                    Opis grafiki <span className="normal-case font-medium text-slate-400">(opcjonalnie)</span>
-                  </label>
-                  <textarea
-                    id="ai-image-prompt"
-                    rows={2}
-                    maxLength={400}
-                    value={imagePrompt}
-                    onChange={(e) => {
-                      setImagePrompt(e.target.value);
-                      if (icon.kind !== 'generate') setIcon({ kind: 'generate' });
-                    }}
-                    placeholder="np. ciemnozielone, srebrna klamra, otwarte wnętrze, bez napisów..."
-                    className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-slate-800 resize-y"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIcon({ kind: 'generate' })}
-                  className={`w-full py-2.5 px-4 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer border ${
-                    icon.kind === 'generate'
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                      : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
-                  }`}
-                >
-                  {icon.kind === 'generate' ? (
-                    <>
-                      <IconCheck className="w-4 h-4" />
-                      <span>Wybrano: wygeneruj grafikę w GitHub Issue</span>
-                    </>
-                  ) : (
-                    <span>✨ Wygeneruj grafikę (wyślę przez GitHub Issue)</span>
-                  )}
-                </button>
-
-                {AI_FEATURE_ENABLED && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleGenerateAi()}
-                      disabled={!name.trim() || aiBusy || !aiAvailable}
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white font-semibold rounded-lg text-xs shadow-xs transition cursor-pointer"
-                    >
-                      {aiBusy ? '🎨 Maluję…' : '🎨 Wygeneruj od razu w przeglądarce'}
-                    </button>
-                    {aiFailure && <p className="text-[11px] text-rose-600 font-semibold">{aiFailure}</p>}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Zawartość zakładki: Rysunki wektorowe */}
-            {activeGraphicTab === 'svg' && (
-              <div className="max-h-56 overflow-y-auto p-2 border border-slate-200 rounded-2xl bg-slate-50">
-                <div className="grid grid-cols-5 gap-1.5">
-                  {Object.entries(SVG_DRAWINGS).map(([key, svg]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      title={key}
-                      onClick={() => setIcon({ kind: 'svg', key })}
-                      className={`h-12 p-1.5 cursor-pointer ${optionClasses(isSelected({ kind: 'svg', key }))}`}
-                      dangerouslySetInnerHTML={{ __html: svg }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Zawartość zakładki: Emoji */}
-            {activeGraphicTab === 'emoji' && (
-              <div className="max-h-56 overflow-y-auto p-2 border border-slate-200 rounded-2xl bg-slate-50">
-                <div className="grid grid-cols-6 gap-2">
-                  {EMOJI_LIST.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setIcon({ kind: 'emoji', value: emoji })}
-                      className={`text-2xl p-2 cursor-pointer ${optionClasses(
-                        isSelected({ kind: 'emoji', value: emoji }),
-                      )}`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Czyja to rzecz?</label>
-            <div className="flex flex-wrap gap-1.5">
-              {PERSONS.map((person) => {
-                const selected = person.id === personId;
-                return (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => setPersonId(person.id)}
-                    className={`px-3 py-1.5 rounded-xl border text-sm font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                      selected
-                        ? `${person.color} ring-2 ring-indigo-500 shadow-sm`
-                        : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className="text-lg">{person.icon}</span>
-                    <span>{person.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-              Kategorie <span className="normal-case font-medium text-slate-400">(opcjonalnie, można kilka)</span>
-            </label>
-            <CategoryMultiSelect selectedIds={selectedCategoryIds} onToggle={toggleCategory} />
-            <p className="text-[11px] text-slate-400 mt-1">
-              Ilość ustawisz przyciskami +/− na karcie rzeczy.
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
+    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 no-print">
+      <div className="bg-white rounded-3xl max-w-3xl w-full shadow-2xl border border-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Nagłówek modala + 2 zakładki */}
+        <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-100 space-y-3 shrink-0">
+          <div className="flex justify-between items-center gap-3">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-800">
+              {editingItem ? 'Edytuj element' : 'Dodaj element'}
+            </h3>
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition cursor-pointer"
+              className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center cursor-pointer transition"
             >
-              Anuluj
+              <IconClose className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100">
+            <button
+              type="button"
+              onClick={() => setActiveTab('item')}
+              className={`py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                activeTab === 'item'
+                  ? 'bg-white text-slate-800 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              🎨 Element i grafiki ({variants.length})
             </button>
             <button
-              type="submit"
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md transition cursor-pointer"
+              type="button"
+              onClick={() => setActiveTab('relations')}
+              className={`py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                activeTab === 'relations'
+                  ? 'bg-white text-slate-800 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
-              Zapisz rzecz
+              👥 Relacje ({totalRelationsCount})
             </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+            {activeTab === 'item' ? (
+              <>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Nazwa elementu
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="np. Odzież termiczna, Jedzenie na podróż..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800 font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold uppercase text-slate-500">
+                      Warianty graficzne
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openAddVariantPicker}
+                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer"
+                    >
+                      <IconPlus className="w-3.5 h-3.5" />
+                      <span>Dodaj wariant graficzny</span>
+                    </button>
+                  </div>
+
+                  {/* Panel natychmiastowego wyboru grafiki / Generuj AI */}
+                  {pickerOpen && (
+                    <div className="p-3.5 rounded-2xl border-2 border-indigo-400 bg-indigo-50/40 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-800">
+                          {pickerMode === 'edit'
+                            ? 'Zmień grafikę wariantu'
+                            : 'Nowy wariant — wybierz grafikę lub wygeneruj AI'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPickerOpen(false);
+                            setEditingVariantId(null);
+                          }}
+                          className="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          Anuluj ✕
+                        </button>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={variantLabelDraft}
+                        onChange={(e) => setVariantLabelDraft(e.target.value)}
+                        placeholder="Etykieta wariantu (opcjonalnie, np. Męska, Biała, Owoce)..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-white rounded-xl border border-slate-200">
+                        {(
+                          [
+                            ['gallery', `🌟 Galeria (${GALLERY_IMAGES.length})`],
+                            ['ai', '✨ Wygeneruj AI'],
+                            ['svg', `✏️ Wektor (${Object.keys(SVG_DRAWINGS).length})`],
+                            ['emoji', `😀 Emoji (${EMOJI_LIST.length})`],
+                          ] as const
+                        ).map(([tabKey, label]) => (
+                          <button
+                            key={tabKey}
+                            type="button"
+                            onClick={() => setSourceTab(tabKey)}
+                            className={`py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                              sourceTab === tabKey
+                                ? 'bg-indigo-600 text-white shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {sourceTab === 'gallery' && (
+                        <div className="space-y-2">
+                          <div className="relative">
+                            <input
+                              type="text"
+                              value={gallerySearch}
+                              onChange={(e) => setGallerySearch(e.target.value)}
+                              placeholder="🔍 Szukaj ilustracji..."
+                              className="w-full text-xs px-3 py-2 pr-7 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            {gallerySearch && (
+                              <button
+                                type="button"
+                                onClick={() => setGallerySearch('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex gap-1.5 overflow-x-auto py-0.5 text-[11px] no-scrollbar">
+                            {galleryCategories.map((cat) => (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => setGalleryCategory(cat)}
+                                className={`px-2.5 py-1 rounded-lg shrink-0 font-medium transition cursor-pointer ${
+                                  galleryCategory === cat
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {cat === 'all' ? 'Wszystkie' : cat}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-52 overflow-y-auto pr-1">
+                            {filteredGalleryImages.map((img) => (
+                              <button
+                                key={img.id}
+                                type="button"
+                                onClick={() => commitVariantChoice(img.url, img.name)}
+                                className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 transition cursor-pointer"
+                              >
+                                <div className="w-12 h-12 flex items-center justify-center mb-1">
+                                  <img
+                                    src={getItemImageUrl(img.url)}
+                                    alt={img.name}
+                                    className="w-full h-full object-contain"
+                                  />
+                                </div>
+                                <span className="text-[10px] font-semibold text-slate-700 text-center line-clamp-2 leading-tight">
+                                  {img.name}
+                                </span>
+                              </button>
+                            ))}
+                            {filteredGalleryImages.length === 0 && (
+                              <div className="col-span-full py-6 text-center text-xs text-slate-400 space-y-2">
+                                <div>Brak ilustracji pasujących do „{gallerySearch}”</div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSourceTab('ai')}
+                                  className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold text-xs cursor-pointer"
+                                >
+                                  ✨ Wygeneruj przez AI
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {sourceTab === 'ai' && (
+                        <div className="p-3.5 rounded-xl border border-indigo-200 bg-white space-y-3">
+                          <p className="text-xs text-slate-600 leading-relaxed">
+                            Po kliknięciu <strong>Zapisz</strong> otworzymy gotowe GitHub Issue, które
+                            wygeneruje ilustrację 2D dla tego wariantu (do czasu zatwierdzenia
+                            przyciskiem <strong>Approve</strong> zachowamy ikonę zastępczą).
+                          </p>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold uppercase text-slate-500">
+                              Opis grafiki <span className="normal-case font-medium text-slate-400">(opcjonalnie)</span>
+                            </label>
+                            <textarea
+                              rows={2}
+                              maxLength={400}
+                              value={aiPromptDraft}
+                              onChange={(e) => setAiPromptDraft(e.target.value)}
+                              placeholder="np. ciemnozielone, srebrna klamra, otwarte wnętrze, bez napisów..."
+                              className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs text-slate-800 resize-y"
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitVariantChoice(
+                                  `emoji:${EMOJI_LIST[0]}`,
+                                  variantLabelDraft.trim() || undefined,
+                                  {
+                                    generateAiImage: true,
+                                    imagePrompt: aiPromptDraft.trim() || undefined,
+                                  },
+                                )
+                              }
+                              className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
+                            >
+                              ✨ {pickerMode === 'edit' ? 'Zapisz generowanie AI dla wariantu' : 'Dodaj wariant z generowaniem AI'}
+                            </button>
+                            {AI_FEATURE_ENABLED && aiAvailable && (
+                              <button
+                                type="button"
+                                disabled={aiBusy || (!name.trim() && !aiPromptDraft.trim())}
+                                onClick={() => void handleBrowserGenerateAi()}
+                                className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                              >
+                                {aiBusy ? '🎨 Maluję…' : '🎨 Od razu w przeglądarce'}
+                              </button>
+                            )}
+                          </div>
+                          {aiFailure && <p className="text-xs text-rose-600 font-semibold">{aiFailure}</p>}
+                        </div>
+                      )}
+
+                      {sourceTab === 'svg' && (
+                        <div className="max-h-52 overflow-y-auto p-2 border border-slate-200 rounded-xl bg-white">
+                          <div className="grid grid-cols-5 gap-1.5">
+                            {Object.entries(SVG_DRAWINGS).map(([key, svg]) => (
+                              <button
+                                key={key}
+                                type="button"
+                                title={key}
+                                onClick={() => commitVariantChoice(`svg:${key}`, key)}
+                                className="h-12 p-1.5 rounded-xl border border-transparent hover:border-indigo-400 hover:bg-indigo-50 cursor-pointer flex items-center justify-center"
+                                dangerouslySetInnerHTML={{ __html: svg }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {sourceTab === 'emoji' && (
+                        <div className="max-h-52 overflow-y-auto p-2 border border-slate-200 rounded-xl bg-white">
+                          <div className="grid grid-cols-6 gap-1.5">
+                            {EMOJI_LIST.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => commitVariantChoice(`emoji:${emoji}`)}
+                                className="text-2xl p-2 rounded-xl border border-transparent hover:border-indigo-400 hover:bg-indigo-50 cursor-pointer"
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Siatka aktualnych wariantów elementu */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {variants.map((variant) => {
+                      const isDef = variant.id === defaultVariantId;
+                      return (
+                        <div
+                          key={variant.id}
+                          className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 flex items-center gap-2.5"
+                        >
+                          <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
+                            {variant.generateAiImage ? (
+                              <span className="text-xl" title="Wygeneruje się w GitHub Issue">
+                                ✨
+                              </span>
+                            ) : (
+                              <ItemGraphic
+                                src={variant.src}
+                                alt={variant.label || name}
+                                className="w-full h-full object-contain"
+                                emojiClassName="text-2xl select-none"
+                              />
+                            )}
+                          </div>
+
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <input
+                              type="text"
+                              value={variant.label ?? ''}
+                              onChange={(e) => updateVariantLabel(variant.id, e.target.value)}
+                              placeholder="Etykieta wariantu..."
+                              className="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setDefaultVariantId(variant.id)}
+                                title={
+                                  variant.generateAiImage
+                                    ? 'Zlecono generowanie AI'
+                                    : describeGraphicSrc(variant.src)
+                                }
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-lg transition cursor-pointer ${
+                                  isDef
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'text-slate-500 hover:bg-slate-200'
+                                }`}
+                              >
+                                {isDef ? '★ Domyślny' : '☆ Domyślny'}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openEditVariantPicker(variant)}
+                                title="Zmień grafikę"
+                                aria-label="Zmień grafikę"
+                                className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:border-indigo-400 text-slate-600 hover:text-indigo-600 flex items-center justify-center ml-auto cursor-pointer transition"
+                              >
+                                <IconEdit className="w-3.5 h-3.5" />
+                              </button>
+
+                              {variants.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeVariant(variant.id)}
+                                  title="Usuń wariant"
+                                  aria-label="Usuń wariant"
+                                  className="w-7 h-7 rounded-lg text-rose-500 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition"
+                                >
+                                  <IconTrash className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            ) : (
+              /* ZAKŁADKA 2: RELACJE — PODSTRONA Z DWOMA ZAKŁADKAMI (WARIANTY / KATEGORIE) */
+              <div className="space-y-4">
+                {variants.length > 1 && (
+                  <div className="flex gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => setRelationSubTab('variants')}
+                      className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        relationSubTab === 'variants'
+                          ? 'bg-white text-indigo-700 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      🎨 Dopasowanie wariantu do osoby
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRelationSubTab('categories')}
+                      className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        relationSubTab === 'categories'
+                          ? 'bg-white text-emerald-700 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      🏷️ Kategorie ({totalRelationsCount})
+                    </button>
+                  </div>
+                )}
+
+                {variants.length > 1 && relationSubTab === 'variants' ? (
+                  <div className="space-y-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase text-slate-500">
+                        Dopasowanie wariantu do osoby
+                      </h4>
+                      <p className="text-xs text-slate-400">
+                        Kliknij w tabelce, której grafiki używa dana osoba.
+                      </p>
+                    </div>
+                    {(() => {
+                      const assignedPersons = persons.filter((person) => {
+                        const rel = relations.find((r) => r.personId === person.id);
+                        return (rel?.categoryIds.length ?? 0) > 0;
+                      });
+                      if (assignedPersons.length === 0) {
+                        return (
+                          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center space-y-2.5">
+                            <p className="text-xs font-semibold text-slate-500">
+                              Ten element nie jest jeszcze przypisany do żadnej osoby.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setRelationSubTab('categories')}
+                              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
+                            >
+                              Przypisz osoby w zakładce Kategorie →
+                            </button>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                          <table
+                            className="w-full table-fixed border-collapse text-left"
+                            style={{ minWidth: `${112 + variants.length * 64}px` }}
+                          >
+                            <colgroup>
+                              <col className="w-28 sm:w-36" />
+                              {variants.map((v) => (
+                                <col key={v.id} />
+                              ))}
+                            </colgroup>
+                            <thead className="bg-slate-50">
+                              <tr>
+                                <th className="sticky left-0 z-10 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-500">
+                                  Osoba
+                                </th>
+                                {variants.map((v) => (
+                                  <th
+                                    key={v.id}
+                                    className="px-1.5 py-2 text-center border-l border-slate-200"
+                                  >
+                                    <div className="flex flex-col items-center gap-1 min-w-0">
+                                      <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 p-0.5 flex items-center justify-center">
+                                        <ItemGraphic
+                                          src={v.src}
+                                          alt={v.label || name}
+                                          className="w-full h-full object-contain"
+                                          emojiClassName="text-lg select-none"
+                                        />
+                                      </div>
+                                      <span
+                                        className="text-[11px] font-bold text-slate-700 truncate w-full px-0.5"
+                                        title={v.label || 'Wariant'}
+                                      >
+                                        {v.label || 'Wariant'}
+                                      </span>
+                                    </div>
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {assignedPersons.map((person) => {
+                                const rel = relations.find((r) => r.personId === person.id);
+                                const chosenId = rel?.variantId || defaultVariantId;
+                                return (
+                                  <tr key={person.id} className="border-t border-slate-200 bg-white">
+                                    <td className="sticky left-0 z-10 bg-white px-2.5 py-2 truncate">
+                                      <span className="text-xs font-bold text-slate-800 block truncate">
+                                        {person.icon} {person.name}
+                                      </span>
+                                    </td>
+                                    {variants.map((v) => {
+                                      const chosen = v.id === chosenId;
+                                      return (
+                                        <td
+                                          key={v.id}
+                                          className="px-1.5 py-1.5 text-center border-l border-slate-200"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => setPersonVariant(person.id, v.id)}
+                                            className={`mx-auto w-8 h-8 rounded-xl border flex items-center justify-center text-xs font-black transition cursor-pointer ${
+                                              chosen
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                : 'bg-slate-50 text-transparent border-slate-200 hover:border-indigo-400'
+                                            }`}
+                                          >
+                                            <IconCheck className="w-3.5 h-3.5" />
+                                          </button>
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase text-slate-500">Kategorie</h4>
+                      <p className="text-xs text-slate-400">
+                        Zaznacz w tabelce, dla kogo i w jakich kategoriach element ma być pakowany.
+                      </p>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                      <table
+                        className="w-full table-fixed border-collapse text-left"
+                        style={{ minWidth: `${112 + CATEGORIES.length * 56 + 48}px` }}
+                      >
+                        <colgroup>
+                          <col className="w-28 sm:w-36" />
+                          {CATEGORIES.map((cat) => (
+                            <col key={cat.id} />
+                          ))}
+                          <col className="w-12" />
+                        </colgroup>
+                        <thead className="bg-slate-50">
+                          <tr>
+                            <th className="sticky left-0 z-10 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-500">
+                              Osoba
+                            </th>
+                            {CATEGORIES.map((cat) => (
+                              <th
+                                key={cat.id}
+                                title={cat.name}
+                                className="px-1 py-2 text-center border-l border-slate-200"
+                              >
+                                <div className="flex flex-col items-center gap-0.5 min-w-0">
+                                  <span className="text-base leading-none">{cat.icon}</span>
+                                  <span className="text-[10px] font-bold text-slate-600 truncate w-full px-0.5">
+                                    {cat.id === 'wycieczka_szkolna' ? 'Szkoła' : cat.name}
+                                  </span>
+                                </div>
+                              </th>
+                            ))}
+                            <th
+                              title="Zaznacz lub odznacz wszystkie kategorie dla osoby"
+                              className="px-1 py-2 text-center border-l border-slate-200 text-[10px] font-bold text-slate-400"
+                            >
+                              All
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {persons.map((person) => {
+                            const rel = relations.find((r) => r.personId === person.id);
+                            const selectedCats = rel?.categoryIds ?? [];
+                            const allSelected = selectedCats.length === CATEGORIES.length;
+                            return (
+                              <tr key={person.id} className="border-t border-slate-200 bg-white">
+                                <td className="sticky left-0 z-10 bg-white px-2.5 py-2 truncate">
+                                  <div className="flex items-center justify-between gap-1 min-w-0">
+                                    <span className="text-xs font-bold text-slate-800 truncate">
+                                      {person.icon} {person.name}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-slate-400 shrink-0">
+                                      {selectedCats.length}
+                                    </span>
+                                  </div>
+                                </td>
+                                {CATEGORIES.map((cat) => {
+                                  const on = selectedCats.includes(cat.id);
+                                  return (
+                                    <td
+                                      key={cat.id}
+                                      className="px-1 py-1.5 text-center border-l border-slate-200"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePersonCategory(person.id, cat.id)}
+                                        aria-pressed={on}
+                                        title={`${person.name}: ${cat.name}`}
+                                        className={`mx-auto w-8 h-8 rounded-xl border flex items-center justify-center transition cursor-pointer ${
+                                          on
+                                            ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs'
+                                            : 'bg-slate-50 text-transparent border-slate-200 hover:border-indigo-400'
+                                        }`}
+                                      >
+                                        <IconCheck className="w-3.5 h-3.5" />
+                                      </button>
+                                    </td>
+                                  );
+                                })}
+                                <td className="px-1 py-1.5 text-center border-l border-slate-200">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleAllCategoriesForPerson(person.id)}
+                                    title={
+                                      allSelected
+                                        ? `Odznacz wszystkie dla: ${person.name}`
+                                        : `Zaznacz wszystkie dla: ${person.name}`
+                                    }
+                                    className={`mx-auto px-1.5 h-7 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                                      allSelected
+                                        ? 'bg-indigo-100 text-indigo-700 border-indigo-300'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {allSelected ? '−' : '+'}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="px-4 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span className="text-xs text-slate-500 font-semibold">
+              {variants.length} graf. · {activePeopleCount} os. · {totalRelationsCount} przypisań
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition cursor-pointer"
+              >
+                Anuluj
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md transition cursor-pointer"
+              >
+                Zapisz element
+              </button>
+            </div>
           </div>
         </form>
       </div>

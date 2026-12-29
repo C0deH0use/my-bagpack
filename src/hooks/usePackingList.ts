@@ -1,51 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ConnectResult, PackingItem, SyncStatus, TripPreset } from '../types';
-import { DEFAULT_ITEMS } from '../data/defaultItems';
-import { ALL_PERSONS_ID } from '../data/persons';
-import {
-  enrichWithDefaults,
-  extractCustomItems,
-  loadStoredCustomItems,
-  loadStoredItems,
-  loadStoredTrips,
-  storeCustomItems,
-  storeItems,
-  storeTrips,
-} from '../lib/storage';
-import { applyTripPresetToItems, normalizeTrips, type TripPresetFormValues } from '../lib/trips';
+import type {
+  CatalogItem,
+  ConnectResult,
+  GraphicVariant,
+  ItemAssignment,
+  ItemFormValues,
+  Person,
+  SyncStatus,
+  TripPreset,
+} from '../domain/entities';
+import { DEFAULT_ASSIGNMENTS } from '../data/defaultAssignments';
+import { DEFAULT_ITEMS, REPO_ALL_ITEM_IDS } from '../data/defaultItems';
+import { DEFAULT_PERSONS } from '../data/persons';
+import * as assignmentService from '../domain/services/assignmentService';
+import * as catalogService from '../domain/services/catalogService';
+import * as personService from '../domain/services/personService';
+import * as tripService from '../domain/services/tripService';
+import type { TripPresetFormValues } from '../domain/services/tripService';
 import {
   clearCloudCredentials,
   deleteCloudGist,
-  fetchRevisionItems,
+  fetchRevisionState,
   findExistingGistId,
   getGistId,
   getToken,
   isCloudConnected,
-  pullItemsFromCloud,
-  pushItemsToCloud,
+  pullStateFromCloud,
+  pushStateToCloud,
   setGistId,
   setLocalUpdatedAt,
   setToken,
-} from '../lib/gist';
-
-export interface ItemFormValues {
-  name: string;
-  emoji: string;
-  /** klucz rysunku SVG; pusty string = pokazuj emoji zamiast rysunku */
-  svgKey: string;
-  /** właściciel rzeczy (osoba pakująca) */
-  personId: string;
-  /** kategorie wybrane w multi-selekcie (może być pusto = tylko katalog) */
-  categoryIds: string[];
-  /** obrazek AI (data URL); pusty string = bez obrazka */
-  aiImage?: string;
-  /** true = formularz prosi o wygenerowanie nowej grafiki przez GitHub Issue (CREATE / UPDATE) */
-  generateAiImage?: boolean;
-  /** opcjonalny opis dla generatora AI (używany tylko przy otwieraniu Issue, nie zapisywany w liście) */
-  imagePrompt?: string;
-}
-
-const clampQty = (n: number) => Math.min(99, Math.max(1, n));
+} from '../infra/gistClient';
+import {
+  loadDeletedItemIds,
+  loadStoredAssignments,
+  loadStoredCatalogItems,
+  loadStoredPersons,
+  loadStoredTrips,
+  storeAssignments,
+  storeCatalogItems,
+  storeDeletedItemIds,
+  storePersons,
+  storeTrips,
+} from '../infra/storage';
 
 const CLOUD_SAVE_DELAY_MS = 1200;
 
@@ -53,33 +50,34 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Uzupełnia brakujący aiImage w customItems, jeśli repozytorium ma już wygenerowaną grafikę. */
-function backfillCustomImages(list: PackingItem[]): { next: PackingItem[]; changed: boolean } {
-  const defaultById = new Map(DEFAULT_ITEMS.map((d) => [d.id, d]));
-  let changed = false;
-  const next = list.map((item) => {
-    const fb = defaultById.get(item.id);
-    if (fb?.aiImage && !item.aiImage) {
-      changed = true;
-      return { ...item, aiImage: fb.aiImage };
-    }
-    return item;
-  });
-  return { next, changed };
+interface StateCommitPatch {
+  persons?: Person[];
+  items?: CatalogItem[];
+  deletedItemIds?: string[];
+  assignments?: ItemAssignment[];
+  trips?: TripPreset[];
+  cloud?: boolean;
 }
 
 export function usePackingList() {
-  const [items, setItems] = useState<PackingItem[]>(() => loadStoredItems(DEFAULT_ITEMS));
-  const [customItems, setCustomItems] = useState<PackingItem[]>(() => loadStoredCustomItems());
-  const [trips, setTrips] = useState<TripPreset[]>(() => loadStoredTrips());
+  const [persons, setPersons] = useState<Person[]>(() => loadStoredPersons(DEFAULT_PERSONS));
+  const [items, setItems] = useState<CatalogItem[]>(() => loadStoredCatalogItems(DEFAULT_ITEMS));
+  const [deletedItemIds, setDeletedItemIds] = useState<string[]>(() => loadDeletedItemIds());
+  const [assignments, setAssignments] = useState<ItemAssignment[]>(() =>
+    loadStoredAssignments(DEFAULT_ASSIGNMENTS),
+  );
+  const [trips, setTrips] = useState<TripPreset[]>(() =>
+    loadStoredTrips(loadStoredPersons(DEFAULT_PERSONS)),
+  );
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(isCloudConnected() ? 'loading' : 'local');
   const [syncError, setSyncError] = useState('');
   const [cloudConnected, setCloudConnected] = useState(isCloudConnected());
   const [initialSyncDone, setInitialSyncDone] = useState(!isCloudConnected());
 
-  // Refy zawsze trzymają świeże dane — dzięki temu akcje nie mają "starych" referencji
+  const personsRef = useRef(persons);
   const itemsRef = useRef(items);
-  const customItemsRef = useRef(customItems);
+  const deletedItemIdsRef = useRef(deletedItemIds);
+  const assignmentsRef = useRef(assignments);
   const tripsRef = useRef(trips);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -90,7 +88,13 @@ export function usePackingList() {
     }
     setSyncStatus('saving');
     try {
-      await pushItemsToCloud(itemsRef.current, customItemsRef.current, tripsRef.current);
+      await pushStateToCloud({
+        persons: personsRef.current,
+        items: itemsRef.current,
+        deletedItemIds: deletedItemIdsRef.current,
+        assignments: assignmentsRef.current,
+        trips: tripsRef.current,
+      });
       setSyncError('');
       setSyncStatus('saved');
       setCloudConnected(isCloudConnected());
@@ -112,341 +116,299 @@ export function usePackingList() {
     }, CLOUD_SAVE_DELAY_MS);
   }, [pushToCloud]);
 
-  const commitCustomItems = useCallback((nextCustom: PackingItem[]) => {
-    const flagged = nextCustom.map((i) => ({ ...i, isCustom: true }));
-    customItemsRef.current = flagged;
-    setCustomItems(flagged);
-    storeCustomItems(flagged);
-  }, []);
-
-  const commitTrips = useCallback(
-    (nextTrips: TripPreset[], options: { cloud?: boolean } = {}): TripPreset[] => {
-      tripsRef.current = nextTrips;
-      setTrips(nextTrips);
-      storeTrips(nextTrips);
-      if (options.cloud !== false) scheduleCloudSave();
-      return nextTrips;
+  const commit = useCallback(
+    (patch: StateCommitPatch) => {
+      if (patch.persons !== undefined) {
+        personsRef.current = patch.persons;
+        setPersons(patch.persons);
+        storePersons(patch.persons);
+      }
+      if (patch.items !== undefined) {
+        itemsRef.current = patch.items;
+        setItems(patch.items);
+        storeCatalogItems(patch.items);
+      }
+      if (patch.deletedItemIds !== undefined) {
+        deletedItemIdsRef.current = patch.deletedItemIds;
+        setDeletedItemIds(patch.deletedItemIds);
+        storeDeletedItemIds(patch.deletedItemIds);
+      }
+      if (patch.assignments !== undefined) {
+        assignmentsRef.current = patch.assignments;
+        setAssignments(patch.assignments);
+        storeAssignments(patch.assignments);
+      }
+      if (patch.trips !== undefined) {
+        tripsRef.current = patch.trips;
+        setTrips(patch.trips);
+        storeTrips(patch.trips);
+      }
+      if (patch.cloud !== false) scheduleCloudSave();
     },
     [scheduleCloudSave],
   );
 
-  /**
-   * commit = jedyna brama zmian listy: aktualizuje stan, zapisuje
-   * w localStorage i (domyślnie) planuje zapis do chmury.
-   * Zwraca nową listę, żeby można było od razu zareagować (dźwięk, konfetti).
-   */
-  const commit = useCallback(
-    (
-      next: PackingItem[],
-      options: { cloud?: boolean; customItems?: PackingItem[]; trips?: TripPreset[] } = {},
-    ): PackingItem[] => {
-      itemsRef.current = next;
-      setItems(next);
-      storeItems(next);
-      if (options.customItems !== undefined) {
-        commitCustomItems(options.customItems);
-      }
-      if (options.trips !== undefined) {
-        tripsRef.current = options.trips;
-        setTrips(options.trips);
-        storeTrips(options.trips);
-      }
-      if (options.cloud !== false) scheduleCloudSave();
+  /* ---------- akcje na relacjach ---------- */
+
+  const togglePacked = useCallback(
+    (itemId: string, personId: string, categoryIds: string[]): ItemAssignment[] => {
+      const next = assignmentService.toggleAssignmentPacked(
+        assignmentsRef.current,
+        itemId,
+        personId,
+        categoryIds,
+      );
+      commit({ assignments: next });
       return next;
     },
-    [commitCustomItems, scheduleCloudSave],
-  );
-
-  /* ---------- akcje na liście ---------- */
-
-  /** Odhacza rzecz w RAMACH podanej kategorii lub listy aktywnych kategorii */
-  const togglePacked = useCallback(
-    (id: string, categoryIds: string | string[]): PackingItem[] => {
-      const targets = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
-      return commit(
-        itemsRef.current.map((item) => {
-          if (item.id !== id) return item;
-          const active = targets.filter((c) => item.categoryIds.includes(c));
-          const effective = active.length > 0 ? active : targets;
-          const allPacked = effective.length > 0 && effective.every((c) => item.packedIn.includes(c));
-          const packedIn = allPacked
-            ? item.packedIn.filter((c) => !effective.includes(c))
-            : [...item.packedIn, ...effective.filter((c) => !item.packedIn.includes(c))];
-          // spakowanie automatycznie przywraca ewentualne pominięcie w tych kategoriach
-          const nextSkipped = (item.skippedIn ?? []).filter((c) => !effective.includes(c));
-          const nextItem: PackingItem = { ...item, packedIn };
-          if (nextSkipped.length > 0) nextItem.skippedIn = nextSkipped;
-          else delete nextItem.skippedIn;
-          return nextItem;
-        }),
-      );
-    },
     [commit],
   );
 
-  /** Tymczasowo pomija lub przywraca rzecz w RAMACH podanej kategorii lub listy kategorii */
   const toggleSkipped = useCallback(
-    (id: string, categoryIds: string | string[]): PackingItem[] => {
-      const targets = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
-      return commit(
-        itemsRef.current.map((item) => {
-          if (item.id !== id) return item;
-          const active = targets.filter((c) => item.categoryIds.includes(c));
-          const effective = active.length > 0 ? active : targets;
-          const currentSkipped = item.skippedIn ?? [];
-          const allSkipped = effective.length > 0 && effective.every((c) => currentSkipped.includes(c));
-          const nextSkipped = allSkipped
-            ? currentSkipped.filter((c) => !effective.includes(c))
-            : [...currentSkipped, ...effective.filter((c) => !currentSkipped.includes(c))];
-          // pominięta rzecz przestaje być oznaczona jako spakowana na ten wyjazd
-          const packedIn = allSkipped
-            ? item.packedIn
-            : item.packedIn.filter((c) => !effective.includes(c));
-          const nextItem: PackingItem = { ...item, packedIn };
-          if (nextSkipped.length > 0) nextItem.skippedIn = nextSkipped;
-          else delete nextItem.skippedIn;
-          return nextItem;
-        }),
+    (itemId: string, personId: string, categoryIds: string[]): ItemAssignment[] => {
+      const next = assignmentService.toggleAssignmentSkipped(
+        assignmentsRef.current,
+        itemId,
+        personId,
+        categoryIds,
       );
+      commit({ assignments: next });
+      return next;
     },
     [commit],
   );
 
-  /** Ilość w RAMACH podanej kategorii lub listy aktywnych kategorii */
   const changeQuantity = useCallback(
-    (id: string, categoryIds: string | string[], delta: number): PackingItem[] => {
-      const targets = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
-      return commit(
-        itemsRef.current.map((item) => {
-          if (item.id !== id) return item;
-          const active = targets.filter((c) => item.categoryIds.includes(c));
-          const effective = active.length > 0 ? active : targets;
-          const current = Math.max(...effective.map((c) => item.quantities[c] ?? 1));
-          const nextQty = clampQty(current + delta);
-          const nextQuantities = { ...item.quantities };
-          for (const c of effective) {
-            nextQuantities[c] = nextQty;
-          }
-          return { ...item, quantities: nextQuantities };
-        }),
+    (itemId: string, personId: string, categoryIds: string[], delta: number): ItemAssignment[] => {
+      const next = assignmentService.changeAssignmentQuantity(
+        assignmentsRef.current,
+        itemId,
+        personId,
+        categoryIds,
+        delta,
       );
+      commit({ assignments: next });
+      return next;
     },
     [commit],
   );
 
-  /** Nowa rzecz w katalogu; oznaczana jako własna i zapisywana trwale w rejestrze customItems */
-  const addItem = useCallback(
-    (values: ItemFormValues): PackingItem[] => {
-      const quantities = Object.fromEntries(values.categoryIds.map((c) => [c, 1]));
-      const newItem: PackingItem = {
-        id: `custom-${Date.now()}`,
-        personId: values.personId,
-        name: values.name,
-        emoji: values.emoji,
-        svgKey: values.svgKey,
-        quantities,
-        categoryIds: values.categoryIds,
-        packedIn: [],
-        isCustom: true,
-        ...(values.aiImage ? { aiImage: values.aiImage } : {}),
-      };
-      const nextCustom = [...customItemsRef.current, newItem];
-      return commit([...itemsRef.current, newItem], { customItems: nextCustom });
+  const setVariantForRelation = useCallback(
+    (itemId: string, personId: string, variantId: string, categoryIds?: string[]): void => {
+      const next = assignmentService.setAssignmentVariant(
+        assignmentsRef.current,
+        itemId,
+        personId,
+        variantId,
+        categoryIds,
+      );
+      commit({ assignments: next });
     },
     [commit],
   );
 
-  /** Edycja rzeczy: właściciel, nazwa, grafika i przypisania; ilości zachowane tam, gdzie kategoria zostaje */
-  const updateItem = useCallback(
-    (id: string, values: ItemFormValues): PackingItem[] => {
-      let updatedItem: PackingItem | null = null;
-      const nextItems = itemsRef.current.map((item) => {
-        if (item.id !== id) return item;
-        const quantities: Record<string, number> = {};
-        for (const categoryId of values.categoryIds) {
-          quantities[categoryId] = item.quantities[categoryId] ?? 1;
-        }
-        const nextSkipped = (item.skippedIn ?? []).filter((c) => values.categoryIds.includes(c));
-        const updated: PackingItem = {
-          ...item,
-          personId: values.personId,
-          name: values.name,
-          emoji: values.emoji,
-          svgKey: values.svgKey,
-          quantities,
-          categoryIds: values.categoryIds,
-          // jeśli odpięto kategorię, zapominamy o spakowaniu i pominięciu w niej
-          packedIn: item.packedIn.filter((c) => values.categoryIds.includes(c)),
-        };
-        if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
-        else delete updated.skippedIn;
-        // obrazek AI: nowy nadpisuje, pusty czyści
-        if (values.aiImage) updated.aiImage = values.aiImage;
-        else delete updated.aiImage;
-        updatedItem = updated;
-        return updated;
-      });
-      const isTrackedCustom =
-        customItemsRef.current.some((c) => c.id === id) || Boolean(updatedItem?.['isCustom']);
-      const nextCustom =
-        isTrackedCustom && updatedItem
-          ? customItemsRef.current.some((c) => c.id === id)
-            ? customItemsRef.current.map((c) => (c.id === id ? updatedItem! : c))
-            : [...customItemsRef.current, updatedItem]
-          : undefined;
-      return commit(nextItems, nextCustom ? { customItems: nextCustom } : {});
+  const toggleCategoryAssignment = useCallback(
+    (itemId: string, personId: string, categoryId: string, preferredVariantId?: string): void => {
+      const next = assignmentService.toggleCategoryAssignment(
+        assignmentsRef.current,
+        itemId,
+        personId,
+        categoryId,
+        preferredVariantId,
+      );
+      commit({ assignments: next });
     },
     [commit],
   );
 
-  /** Przypina rzecz do kategorii (z ilością 1) albo odpina, gdy już jest */
-  const toggleAssignment = useCallback(
-    (id: string, categoryId: string): PackingItem[] => {
-      let updatedCustom: PackingItem | null = null;
-      const nextItems = itemsRef.current.map((item) => {
-        if (item.id !== id) return item;
-        const quantities = { ...item.quantities };
-        let packedIn = item.packedIn;
-        let nextSkipped = item.skippedIn ?? [];
-        if (categoryId in quantities) {
-          delete quantities[categoryId];
-          packedIn = packedIn.filter((c) => c !== categoryId);
-          nextSkipped = nextSkipped.filter((c) => c !== categoryId);
-        } else {
-          quantities[categoryId] = 1;
-        }
-        const updated: PackingItem = {
-          ...item,
-          quantities,
-          categoryIds: Object.keys(quantities),
-          packedIn,
-        };
-        if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
-        else delete updated.skippedIn;
-        if (item.isCustom || customItemsRef.current.some((c) => c.id === id)) {
-          updatedCustom = { ...updated, isCustom: true };
-        }
-        return updated;
-      });
-      const nextCustom = updatedCustom
-        ? customItemsRef.current.some((c) => c.id === id)
-          ? customItemsRef.current.map((c) => (c.id === id ? updatedCustom! : c))
-          : [...customItemsRef.current, updatedCustom]
-        : undefined;
-      return commit(nextItems, nextCustom ? { customItems: nextCustom } : {});
-    },
-    [commit],
-  );
-
-  /** Odpina rzecz ze wskazanych kategorii */
   const unassignCategories = useCallback(
-    (id: string, categoryIds: string[]): PackingItem[] => {
-      let updatedCustom: PackingItem | null = null;
-      const nextItems = itemsRef.current.map((item) => {
-        if (item.id !== id) return item;
-        const quantities = { ...item.quantities };
-        for (const c of categoryIds) {
-          delete quantities[c];
-        }
-        const packedIn = item.packedIn.filter((c) => !categoryIds.includes(c));
-        const nextSkipped = (item.skippedIn ?? []).filter((c) => !categoryIds.includes(c));
-        const updated: PackingItem = {
-          ...item,
-          quantities,
-          categoryIds: Object.keys(quantities),
-          packedIn,
-        };
-        if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
-        else delete updated.skippedIn;
-        if (item.isCustom || customItemsRef.current.some((c) => c.id === id)) {
-          updatedCustom = { ...updated, isCustom: true };
-        }
-        return updated;
-      });
-      const nextCustom = updatedCustom
-        ? customItemsRef.current.some((c) => c.id === id)
-          ? customItemsRef.current.map((c) => (c.id === id ? updatedCustom! : c))
-          : [...customItemsRef.current, updatedCustom]
-        : undefined;
-      return commit(nextItems, nextCustom ? { customItems: nextCustom } : {});
-    },
-    [commit],
-  );
-
-  /** Usuwa rzecz na zawsze, z całego katalogu (również z trwałego rejestru własnych rzeczy) */
-  const deleteItem = useCallback(
-    (id: string): PackingItem[] => {
-      const nextCustom = customItemsRef.current.filter((c) => c.id !== id);
-      return commit(
-        itemsRef.current.filter((item) => item.id !== id),
-        nextCustom.length !== customItemsRef.current.length ? { customItems: nextCustom } : {},
+    (itemId: string, personId: string, categoryIds: string[]): void => {
+      const next = assignmentService.unassignCategories(
+        assignmentsRef.current,
+        itemId,
+        personId,
+        categoryIds,
       );
+      commit({ assignments: next });
     },
     [commit],
   );
 
-  /**
-   * Czyści status wyjazdu w danej kategorii lub kategoriach ('all' = wszędzie):
-   * odznacza spakowanie ORAZ przywraca wszystkie pominięte rzeczy ("czysta kartka").
-   * Z podanym kontekstem osoby resetuje tylko JEJ rzeczy w tych kategoriach.
-   */
   const resetCategory = useCallback(
-    (categoryIds: string | string[], personFilter: string | string[] = ALL_PERSONS_ID): PackingItem[] => {
-      const targetIds = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
-      const resetAll = targetIds.includes('all');
-      const filterArray = Array.isArray(personFilter) ? personFilter : [personFilter];
-      const isAll = filterArray.includes(ALL_PERSONS_ID);
-      return commit(
-        itemsRef.current.map((item) => {
-          if (!isAll && !filterArray.includes(item.personId)) return item;
-          const nextSkipped = resetAll
-            ? []
-            : (item.skippedIn ?? []).filter((c) => !targetIds.includes(c));
-          const updated: PackingItem = {
-            ...item,
-            packedIn: resetAll ? [] : item.packedIn.filter((c) => !targetIds.includes(c)),
-          };
-          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
-          else delete updated.skippedIn;
-          return updated;
-        }),
-      );
+    (categoryIds: string[], personIds: string[] = [personService.ALL_PERSONS_ID]): void => {
+      const next = assignmentService.resetAssignments(assignmentsRef.current, categoryIds, personIds);
+      commit({ assignments: next });
     },
     [commit],
   );
 
-  /** Przywraca wszystkie pominięte rzeczy w podanych kategoriach (bez odznaczania spakowanych). */
   const restoreSkipped = useCallback(
-    (categoryIds: string | string[]): PackingItem[] => {
-      const targetIds = Array.isArray(categoryIds) ? categoryIds : [categoryIds];
-      const restoreAll = targetIds.includes('all');
-      return commit(
-        itemsRef.current.map((item) => {
-          if (!item.skippedIn || item.skippedIn.length === 0) return item;
-          const nextSkipped = restoreAll ? [] : item.skippedIn.filter((c) => !targetIds.includes(c));
-          if (nextSkipped.length === item.skippedIn.length) return item;
-          const updated: PackingItem = { ...item };
-          if (nextSkipped.length > 0) updated.skippedIn = nextSkipped;
-          else delete updated.skippedIn;
-          return updated;
-        }),
-      );
+    (categoryIds: string[]): void => {
+      const next = assignmentService.restoreSkippedAssignments(assignmentsRef.current, categoryIds);
+      commit({ assignments: next });
     },
     [commit],
   );
 
-  /** Podmienia całą listę (import z pliku, przywracanie z historii). */
-  const replaceAll = useCallback(
-    (
-      next: PackingItem[],
-      options: { cloud?: boolean; customItems?: PackingItem[]; trips?: TripPreset[] } = {},
-    ): PackingItem[] => {
-      const derivedCustom = options.customItems ?? extractCustomItems(next, DEFAULT_ITEMS);
-      return commit(next, {
-        cloud: options.cloud,
-        customItems: derivedCustom,
-        ...(options.trips !== undefined ? { trips: normalizeTrips(options.trips) } : {}),
+  /* ---------- akcje na elementach i wariantach ---------- */
+
+  const addItem = useCallback(
+    (values: ItemFormValues): CatalogItem => {
+      const id = `item-${Date.now()}`;
+      const variants: GraphicVariant[] = values.variants.map((v) => ({
+        id: v.id,
+        ...(v.label?.trim() ? { label: v.label.trim() } : {}),
+        src: v.src,
+      }));
+      const defaultVariantId = variants.some((v) => v.id === values.defaultVariantId)
+        ? values.defaultVariantId
+        : variants[0]?.id ?? 'default';
+
+      const newItem: CatalogItem = {
+        id,
+        name: values.name.trim(),
+        defaultVariantId,
+        variants,
+      };
+
+      const validVariantIds = new Set(variants.map((v) => v.id));
+      const nextItems = catalogService.upsertCatalogItem(itemsRef.current, newItem);
+      const nextDeleted = deletedItemIdsRef.current.filter((x) => x !== id);
+      const nextAssignments = assignmentService.syncItemRelations(
+        assignmentsRef.current,
+        id,
+        values.relations,
+        validVariantIds,
+        defaultVariantId,
+      );
+
+      commit({ items: nextItems, deletedItemIds: nextDeleted, assignments: nextAssignments });
+      return newItem;
+    },
+    [commit],
+  );
+
+  const updateItem = useCallback(
+    (id: string, values: ItemFormValues): CatalogItem | null => {
+      const existing = itemsRef.current.find((i) => i.id === id);
+      if (!existing) return null;
+
+      const variants: GraphicVariant[] = values.variants.map((v) => ({
+        id: v.id,
+        ...(v.label?.trim() ? { label: v.label.trim() } : {}),
+        src: v.src,
+      }));
+      const defaultVariantId = variants.some((v) => v.id === values.defaultVariantId)
+        ? values.defaultVariantId
+        : variants[0]?.id ?? 'default';
+
+      const updated: CatalogItem = {
+        id,
+        name: values.name.trim(),
+        defaultVariantId,
+        variants,
+      };
+
+      const validVariantIds = new Set(variants.map((v) => v.id));
+      const nextItems = catalogService.upsertCatalogItem(itemsRef.current, updated);
+      const nextDeleted = deletedItemIdsRef.current.filter((x) => x !== id);
+      const synced = assignmentService.syncItemRelations(
+        assignmentsRef.current,
+        id,
+        values.relations,
+        validVariantIds,
+        defaultVariantId,
+      );
+      const nextAssignments = assignmentService.cleanupRemovedVariants(
+        synced,
+        id,
+        validVariantIds,
+        defaultVariantId,
+      );
+
+      commit({ items: nextItems, deletedItemIds: nextDeleted, assignments: nextAssignments });
+      return updated;
+    },
+    [commit],
+  );
+
+  const deleteItems = useCallback(
+    (ids: string[]): void => {
+      const idSet = new Set(ids);
+      if (idSet.size === 0) return;
+
+      const nextItems = itemsRef.current.filter((i) => !idSet.has(i.id));
+      const nextAssignments = assignmentsRef.current.filter((a) => !idSet.has(a.itemId));
+      const nextDeletedSet = new Set(deletedItemIdsRef.current);
+      for (const id of idSet) {
+        if (REPO_ALL_ITEM_IDS.has(id)) nextDeletedSet.add(id);
+      }
+
+      commit({
+        items: nextItems,
+        deletedItemIds: [...nextDeletedSet],
+        assignments: nextAssignments,
       });
+    },
+    [commit],
+  );
+
+  const deleteItem = useCallback(
+    (id: string): void => {
+      deleteItems([id]);
+    },
+    [deleteItems],
+  );
+
+  const restoreLocalItem = useCallback(
+    (item: CatalogItem): void => {
+      const nextItems = catalogService.upsertCatalogItem(itemsRef.current, item);
+      const nextDeleted = deletedItemIdsRef.current.filter((x) => x !== item.id);
+      commit({ items: nextItems, deletedItemIds: nextDeleted });
+    },
+    [commit],
+  );
+
+  /* ---------- akcje na osobach (dynamiczna konfiguracja w Gist) ---------- */
+
+  const createPerson = useCallback(
+    (input: { name: string; icon: string; colorPresetId: string }): Person => {
+      const { persons: nextPersons, created } = personService.addPerson(personsRef.current, input);
+      commit({ persons: nextPersons });
+      return created;
+    },
+    [commit],
+  );
+
+  const editPerson = useCallback(
+    (id: string, patch: { name: string; icon: string; colorPresetId?: string }): void => {
+      const nextPersons = personService.updatePerson(personsRef.current, id, patch);
+      commit({ persons: nextPersons });
+    },
+    [commit],
+  );
+
+  const reorderPerson = useCallback(
+    (id: string, direction: -1 | 1): void => {
+      const nextPersons = personService.movePerson(personsRef.current, id, direction);
+      commit({ persons: nextPersons });
+    },
+    [commit],
+  );
+
+  const deletePerson = useCallback(
+    (id: string): void => {
+      const {
+        persons: nextPersons,
+        assignments: nextAssignments,
+        trips: nextTrips,
+      } = personService.removePersonCascade(
+        personsRef.current,
+        assignmentsRef.current,
+        tripsRef.current,
+        id,
+      );
+      commit({ persons: nextPersons, assignments: nextAssignments, trips: nextTrips });
     },
     [commit],
   );
@@ -465,15 +427,16 @@ export function usePackingList() {
         categoryIds: values.categoryIds.length > 0 ? [...new Set(values.categoryIds)] : ['wyjazd'],
         personIds: [...new Set(values.personIds)],
         includeShared: values.includeShared,
-        skippedItemIds: [...new Set(values.skippedItemIds)],
+        skippedKeys: [...new Set(values.skippedKeys)],
         quantities: { ...values.quantities },
+        ...(values.variantOverrides ? { variantOverrides: { ...values.variantOverrides } } : {}),
         createdAt: now,
         updatedAt: now,
       };
-      commitTrips([trip, ...tripsRef.current]);
+      commit({ trips: [trip, ...tripsRef.current] });
       return trip;
     },
-    [commitTrips],
+    [commit],
   );
 
   const updateTrip = useCallback(
@@ -490,19 +453,24 @@ export function usePackingList() {
           categoryIds: values.categoryIds.length > 0 ? [...new Set(values.categoryIds)] : ['wyjazd'],
           personIds: [...new Set(values.personIds)],
           includeShared: values.includeShared,
-          skippedItemIds: [...new Set(values.skippedItemIds)],
+          skippedKeys: [...new Set(values.skippedKeys)],
           quantities: { ...values.quantities },
           updatedAt: now,
         };
         if (notes) next.notes = notes;
         else delete next.notes;
+        if (values.variantOverrides && Object.keys(values.variantOverrides).length > 0) {
+          next.variantOverrides = { ...values.variantOverrides };
+        } else {
+          delete next.variantOverrides;
+        }
         updatedTrip = next;
         return next;
       });
-      if (updatedTrip) commitTrips(nextTrips);
+      if (updatedTrip) commit({ trips: nextTrips });
       return updatedTrip;
     },
-    [commitTrips],
+    [commit],
   );
 
   const duplicateTrip = useCallback(
@@ -516,36 +484,83 @@ export function usePackingList() {
         name: `${source.name} (kopia)`,
         categoryIds: [...source.categoryIds],
         personIds: [...source.personIds],
-        skippedItemIds: [...source.skippedItemIds],
+        skippedKeys: [...source.skippedKeys],
         quantities: { ...source.quantities },
+        ...(source.variantOverrides ? { variantOverrides: { ...source.variantOverrides } } : {}),
         createdAt: now,
         updatedAt: now,
       };
-      commitTrips([copy, ...tripsRef.current]);
+      commit({ trips: [copy, ...tripsRef.current] });
       return copy;
     },
-    [commitTrips],
+    [commit],
   );
 
   const deleteTrip = useCallback(
     (id: string): void => {
-      commitTrips(tripsRef.current.filter((t) => t.id !== id));
+      commit({ trips: tripsRef.current.filter((t) => t.id !== id) });
     },
-    [commitTrips],
+    [commit],
   );
 
   const applyTrip = useCallback(
     (id: string, options: { clearPacked?: boolean } = {}): TripPreset | null => {
       const preset = tripsRef.current.find((t) => t.id === id);
       if (!preset) return null;
-      const nextItems = applyTripPresetToItems(itemsRef.current, preset, options);
-      commit(nextItems);
+      const nextAssignments = tripService.applyTripPresetToAssignments(
+        assignmentsRef.current,
+        preset,
+        options,
+      );
+      commit({ assignments: nextAssignments });
       return preset;
     },
     [commit],
   );
 
-  /* ---------- chmura ---------- */
+  /* ---------- import / chmura / reset ---------- */
+
+  const replaceAllState = useCallback(
+    (payload: {
+      persons: Person[];
+      items: CatalogItem[];
+      customItems?: CatalogItem[];
+      deletedItemIds?: string[];
+      assignments: ItemAssignment[];
+      trips?: TripPreset[];
+      cloud?: boolean;
+    }): void => {
+      const nextPersons = personService.normalizePersons(payload.persons, DEFAULT_PERSONS);
+      const baseItems = catalogService.normalizeCatalogItems(payload.items);
+      const legacyCustom = Array.isArray(payload.customItems)
+        ? catalogService.normalizeCatalogItems(payload.customItems)
+        : [];
+      const combinedMap = new Map(baseItems.map((i) => [i.id, i]));
+      for (const item of legacyCustom) {
+        if (!combinedMap.has(item.id)) combinedMap.set(item.id, item);
+      }
+      const nextDeleted =
+        payload.deletedItemIds ??
+        [...REPO_ALL_ITEM_IDS].filter((id) => !combinedMap.has(id));
+      const mergedItems = catalogService.mergeCatalogWithRepo(
+        DEFAULT_ITEMS,
+        [...combinedMap.values()],
+        nextDeleted,
+      );
+
+      commit({
+        persons: nextPersons,
+        items: mergedItems,
+        deletedItemIds: nextDeleted,
+        assignments: assignmentService.normalizeAssignments(payload.assignments),
+        ...(payload.trips !== undefined
+          ? { trips: tripService.normalizeTrips(payload.trips, nextPersons) }
+          : {}),
+        cloud: payload.cloud,
+      });
+    },
+    [commit],
+  );
 
   const pullFromCloud = useCallback(async () => {
     if (!isCloudConnected()) {
@@ -554,15 +569,21 @@ export function usePackingList() {
     }
     setSyncStatus('loading');
     try {
-      const remote = await pullItemsFromCloud();
+      const remote = await pullStateFromCloud();
       if (remote) {
-        const rawCustom = remote.customItems ?? extractCustomItems(remote.items, DEFAULT_ITEMS);
-        const { next: nextCustom } = backfillCustomImages(rawCustom);
-        const nextItems = enrichWithDefaults(remote.items, DEFAULT_ITEMS, nextCustom);
-        commit(nextItems, {
-          cloud: false,
-          customItems: nextCustom,
+        const nextDeleted = remote.deletedItemIds ?? [];
+        const mergedItems = catalogService.mergeCatalogWithRepo(
+          DEFAULT_ITEMS,
+          remote.items,
+          nextDeleted,
+        );
+        commit({
+          persons: remote.persons,
+          items: mergedItems,
+          deletedItemIds: nextDeleted,
+          assignments: remote.assignments,
           ...(remote.trips !== undefined ? { trips: remote.trips } : {}),
+          cloud: false,
         });
       }
       setSyncError('');
@@ -575,36 +596,11 @@ export function usePackingList() {
     }
   }, [commit]);
 
-  // Na starcie (oraz po odświeżeniu katalogu w HMR): migruj własne rzeczy do rejestru i sprawdź chmurę
   useEffect(() => {
-    const discoveredCustom = extractCustomItems(itemsRef.current, DEFAULT_ITEMS);
-    const mergedCustomMap = new Map(customItemsRef.current.map((c) => [c.id, c]));
-    let customChanged = false;
-    for (const item of discoveredCustom) {
-      if (!mergedCustomMap.has(item.id)) {
-        mergedCustomMap.set(item.id, item);
-        customChanged = true;
-      }
-    }
-    const { next: backfilledCustom, changed: customBackfilled } = backfillCustomImages([...mergedCustomMap.values()]);
-    const nextCustom = customChanged || customBackfilled ? backfilledCustom : customItemsRef.current;
-    const cleaned = enrichWithDefaults(itemsRef.current, DEFAULT_ITEMS, nextCustom);
-    if (customChanged || customBackfilled || JSON.stringify(cleaned) !== JSON.stringify(itemsRef.current)) {
-      commit(cleaned, {
-        cloud: isCloudConnected(),
-        ...(customChanged || customBackfilled ? { customItems: nextCustom } : {}),
-      });
-    }
     void pullFromCloud();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /**
-   * Podłączenie chmurki: wystarczy sam token (PAT).
-   * Aplikacja sama szuka istniejącej chmurki na koncie GitHub,
-   * a gdy jej nie ma — tworzy nową z bieżącą listą.
-   * (Opcjonalnie można podać ID chmurki ręcznie, np. z innego konta.)
-   */
   const connectCloud = useCallback(
     async (token: string, joinGistId: string): Promise<ConnectResult> => {
       if (!token) return { ok: false, message: 'Najpierw wklej token GitHub 🙂' };
@@ -614,7 +610,6 @@ export function usePackingList() {
       setSyncStatus('loading');
 
       try {
-        // Skąd wziąć chmurkę: ręczne ID > zapamiętane ID > auto-wyszukiwanie na koncie
         let gistId = joinGistId || getGistId();
         let foundAutomatically = false;
         if (!gistId) {
@@ -623,19 +618,31 @@ export function usePackingList() {
         }
 
         if (gistId) {
-          // Mamy chmurkę — pobieramy nowszą wersję listy (albo wysyłamy naszą, jeśli nowsza)
           setGistId(gistId);
-          const remote = await pullItemsFromCloud();
+          const remote = await pullStateFromCloud();
           if (remote) {
-            const nextCustom = remote.customItems ?? extractCustomItems(remote.items, DEFAULT_ITEMS);
-            const nextItems = enrichWithDefaults(remote.items, DEFAULT_ITEMS, nextCustom);
-            commit(nextItems, {
-              cloud: false,
-              customItems: nextCustom,
+            const nextDeleted = remote.deletedItemIds ?? [];
+            const mergedItems = catalogService.mergeCatalogWithRepo(
+              DEFAULT_ITEMS,
+              remote.items,
+              nextDeleted,
+            );
+            commit({
+              persons: remote.persons,
+              items: mergedItems,
+              deletedItemIds: nextDeleted,
+              assignments: remote.assignments,
               ...(remote.trips !== undefined ? { trips: remote.trips } : {}),
+              cloud: false,
             });
           } else {
-            await pushItemsToCloud(itemsRef.current, customItemsRef.current, tripsRef.current);
+            await pushStateToCloud({
+              persons: personsRef.current,
+              items: itemsRef.current,
+              deletedItemIds: deletedItemIdsRef.current,
+              assignments: assignmentsRef.current,
+              trips: tripsRef.current,
+            });
           }
           setSyncError('');
           setSyncStatus('saved');
@@ -648,15 +655,19 @@ export function usePackingList() {
           return { ok: true, message };
         }
 
-        // Nie ma nigdzie chmurki — tworzymy nową z bieżącą listą
         setSyncStatus('saving');
-        await pushItemsToCloud(itemsRef.current, customItemsRef.current, tripsRef.current);
+        await pushStateToCloud({
+          persons: personsRef.current,
+          items: itemsRef.current,
+          deletedItemIds: deletedItemIdsRef.current,
+          assignments: assignmentsRef.current,
+          trips: tripsRef.current,
+        });
         setSyncError('');
         setSyncStatus('saved');
         setCloudConnected(true);
         return { ok: true, message: 'Utworzyliśmy Waszą chmurkę! 🎉 Od teraz wystarczy sam token.' };
       } catch (e) {
-        // Jeśli to była pierwsza próba połączenia, nie zostawiamy złych danych
         if (!wasConnected) clearCloudCredentials();
         setCloudConnected(isCloudConnected());
         setSyncError(errorMessage(e));
@@ -674,68 +685,51 @@ export function usePackingList() {
     setSyncStatus('local');
   }, []);
 
-  /**
-   * Przywraca wersję z historii; własne rzeczy użytkownika dodane w systemie
-   * zostają zachowane (nie giną przy cofaniu historii), a szablony wracają z rewizji
-   * jeśli były w niej zapisane.
-   */
   const restoreRevision = useCallback(
     async (versionSha: string): Promise<void> => {
-      const { items: oldItems, customItems: oldCustom, trips: oldTrips, updatedAt } =
-        await fetchRevisionItems(versionSha);
-      setLocalUpdatedAt(updatedAt);
+      const remote = await fetchRevisionState(versionSha);
+      setLocalUpdatedAt(remote.updatedAt);
 
-      // Zachowaj wszystkie dotychczasowe własne rzeczy (łączymy stare z obecnymi)
-      const mergedCustomMap = new Map<string, PackingItem>();
-      for (const item of oldCustom ?? extractCustomItems(oldItems, DEFAULT_ITEMS)) {
-        mergedCustomMap.set(item.id, { ...item, isCustom: true });
-      }
-      for (const item of customItemsRef.current) {
-        if (!mergedCustomMap.has(item.id)) {
-          mergedCustomMap.set(item.id, { ...item, isCustom: true });
-        }
-      }
-      const mergedCustom = [...mergedCustomMap.values()];
+      const nextDeleted = remote.deletedItemIds ?? [];
+      const nextItems = catalogService.mergeCatalogWithRepo(
+        DEFAULT_ITEMS,
+        remote.items,
+        nextDeleted,
+      );
 
-      commit(enrichWithDefaults(oldItems, DEFAULT_ITEMS, mergedCustom), {
-        customItems: mergedCustom,
-        ...(oldTrips !== undefined ? { trips: oldTrips } : {}),
-      }); // cloud: true — historia zachowa też obecną wersję
+      commit({
+        persons: remote.persons,
+        items: nextItems,
+        deletedItemIds: nextDeleted,
+        assignments: remote.assignments,
+        ...(remote.trips !== undefined ? { trips: remote.trips } : {}),
+      });
     },
     [commit],
   );
 
-  /**
-   * Resetuje domyślny katalog do fabrycznych DEFAULT_ITEMS z aktualnymi kategoriami.
-   * Własne rzeczy użytkownika (`customItems`) oraz szablony wyjazdów (`trips`) zostają zachowane!
-   */
   const resetToDefaults = useCallback(async (): Promise<void> => {
-    const cleanDefaults: PackingItem[] = DEFAULT_ITEMS.map((item) => ({
-      ...item,
-      categoryIds: [...item.categoryIds],
-      quantities: { ...item.quantities },
-      packedIn: [],
-    }));
-    const currentById = new Map(itemsRef.current.map((i) => [i.id, i]));
-    const cleanCustom: PackingItem[] = customItemsRef.current.map((stored) => {
-      const latest = currentById.get(stored.id) ?? stored;
-      const clean: PackingItem = {
-        ...latest,
-        categoryIds: [...latest.categoryIds],
-        quantities: { ...latest.quantities },
-        packedIn: [],
-        isCustom: true,
-      };
-      delete clean.skippedIn;
-      return clean;
-    });
-    const cleanItems = [...cleanDefaults, ...cleanCustom];
+    const cleanPersons = DEFAULT_PERSONS.map((p) => ({ ...p }));
+    const cleanItems = DEFAULT_ITEMS.map((item) => catalogService.cloneCatalogItem(item));
+    const cleanAssignments = assignmentService.cloneAssignments(DEFAULT_ASSIGNMENTS);
 
-    commit(cleanItems, { customItems: cleanCustom });
+    commit({
+      persons: cleanPersons,
+      items: cleanItems,
+      deletedItemIds: [],
+      assignments: cleanAssignments,
+    });
+
     if (isCloudConnected()) {
       setSyncStatus('saving');
       try {
-        await pushItemsToCloud(cleanItems, cleanCustom, tripsRef.current);
+        await pushStateToCloud({
+          persons: cleanPersons,
+          items: cleanItems,
+          deletedItemIds: [],
+          assignments: cleanAssignments,
+          trips: tripsRef.current,
+        });
         setSyncError('');
         setSyncStatus('saved');
       } catch (e) {
@@ -746,9 +740,6 @@ export function usePackingList() {
     }
   }, [commit]);
 
-  /**
-   * Trwale usuwa kopię w chmurze (Gist) z konta GitHub i odłącza chmurę.
-   */
   const deleteCloud = useCallback(async (): Promise<void> => {
     if (!isCloudConnected()) return;
     setSyncStatus('loading');
@@ -765,8 +756,10 @@ export function usePackingList() {
   }, []);
 
   return {
+    persons,
     items,
-    customItems,
+    deletedItemIds,
+    assignments,
     trips,
     syncStatus,
     syncError,
@@ -775,19 +768,26 @@ export function usePackingList() {
     togglePacked,
     toggleSkipped,
     changeQuantity,
-    addItem,
-    updateItem,
-    toggleAssignment,
+    setVariantForRelation,
+    toggleCategoryAssignment,
     unassignCategories,
-    deleteItem,
     resetCategory,
     restoreSkipped,
-    replaceAll,
+    addItem,
+    updateItem,
+    deleteItem,
+    deleteItems,
+    restoreLocalItem,
+    createPerson,
+    editPerson,
+    reorderPerson,
+    deletePerson,
     createTrip,
     updateTrip,
     duplicateTrip,
     deleteTrip,
     applyTrip,
+    replaceAllState,
     pullFromCloud,
     connectCloud,
     disconnectCloud,
