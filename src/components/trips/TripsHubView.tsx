@@ -119,6 +119,7 @@ interface TripsHubViewProps {
   onDeleteTrip: (trip: TripPreset) => void;
   onApplyTrip: (tripId: string, options?: { clearPacked?: boolean; enterFocusMode?: boolean }) => void;
   onEnterPackingFocus?: () => void;
+  onResetCurrent?: () => void;
   onClearActiveTrip: (options?: { restoreSkipped?: boolean }) => void;
   onOpenCloudSettings: () => void;
 }
@@ -138,6 +139,7 @@ export function TripsHubView({
   onDeleteTrip,
   onApplyTrip,
   onEnterPackingFocus,
+  onResetCurrent,
   onClearActiveTrip,
   onOpenCloudSettings,
 }: TripsHubViewProps) {
@@ -183,6 +185,9 @@ export function TripsHubView({
   const menuTrip = openMenu ? trips.find((t) => t.id === openMenu.tripId) ?? null : null;
   const currentSkippedCount = assignments.filter(
     (a) => currentCategoryIds.includes(a.categoryId) && a.skipped,
+  ).length;
+  const currentPackedCount = assignments.filter(
+    (a) => currentCategoryIds.includes(a.categoryId) && !a.skipped && a.packed,
   ).length;
 
   const getTripStats = (trip: TripPreset) => {
@@ -245,6 +250,21 @@ export function TripsHubView({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0 w-full md:w-auto">
+            {onResetCurrent && (() => {
+              const st = getTripStats(activeTrip);
+              if (st.packedCount === 0 && st.skippedCount === 0) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={onResetCurrent}
+                  title="Odznacz wszystkie spakowane i przywróć pominięte w bieżącym widoku"
+                  className="flex-1 md:flex-none justify-center px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <IconReset className="w-3.5 h-3.5" />
+                  <span>Resetuj pakowanie</span>
+                </button>
+              );
+            })()}
             {onEnterPackingFocus && (
               <button
                 type="button"
@@ -278,6 +298,17 @@ export function TripsHubView({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0 w-full md:w-auto">
+            {onResetCurrent && (currentPackedCount > 0 || currentSkippedCount > 0) && (
+              <button
+                type="button"
+                onClick={onResetCurrent}
+                title="Odznacz wszystkie spakowane i przywróć pominięte w bieżącym widoku"
+                className="flex-1 md:flex-none justify-center px-3.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <IconReset className="w-3.5 h-3.5" />
+                <span>Resetuj pakowanie</span>
+              </button>
+            )}
             {onEnterPackingFocus && (
               <button
                 type="button"

@@ -517,8 +517,9 @@ export default function App() {
 
     if (window.confirm(`Zacząć od zera w ${catLabel}${personsText} (${details.join(', ')})?`)) {
       list.resetCategory(selectedCategoryIds, resetTargets);
-      if (statusFilter === 'skipped') setStatusFilter('unpacked');
+      if (statusFilter === 'skipped' || statusFilter === 'packed') setStatusFilter('unpacked');
       playSound('uncheck');
+      showToast('↺ Zresetowano stan pakowania');
     }
   };
 
@@ -980,6 +981,7 @@ export default function App() {
             skippedCount={totalContextSkipped}
             packingFocusMode={packingFocusMode}
             onEnterPackingFocus={enterPackingFocusMode}
+            onReset={handleReset}
           />
 
           <div className="hidden print:block mb-6 text-center border-b pb-4">
@@ -1167,6 +1169,7 @@ export default function App() {
         onDeleteTrip={handleDeleteTrip}
         onApplyTrip={handleApplyTrip}
         onEnterPackingFocus={enterPackingFocusMode}
+        onResetCurrent={handleReset}
         onClearActiveTrip={handleClearActiveTrip}
         onOpenSettings={() => {
           setAdminInitialTab('sync');

@@ -31,6 +31,7 @@ interface TripsModalProps {
   onDeleteTrip: (id: string) => void;
   onApplyTrip: (id: string, options?: { clearPacked?: boolean; enterFocusMode?: boolean }) => void;
   onEnterPackingFocus?: () => void;
+  onResetCurrent?: () => void;
   onClearActiveTrip: (options?: { restoreSkipped?: boolean }) => void;
   onOpenSettings: () => void;
 }
@@ -55,6 +56,7 @@ export function TripsModal({
   onDeleteTrip,
   onApplyTrip,
   onEnterPackingFocus,
+  onResetCurrent,
   onClearActiveTrip,
   onOpenSettings,
 }: TripsModalProps) {
@@ -331,6 +333,7 @@ export function TripsModal({
                   }
                 : undefined
             }
+            onResetCurrent={onResetCurrent}
             onClearActiveTrip={(opts) => {
               onClearActiveTrip(opts);
               if (opts?.restoreSkipped) onClose();

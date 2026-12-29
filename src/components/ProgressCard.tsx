@@ -1,5 +1,5 @@
 import type { Category, Person } from '../types';
-import { IconMaximize } from './icons';
+import { IconMaximize, IconReset } from './icons';
 
 interface ProgressCardProps {
   categories: Category[];
@@ -13,6 +13,7 @@ interface ProgressCardProps {
   skippedCount?: number;
   packingFocusMode?: boolean;
   onEnterPackingFocus?: () => void;
+  onReset?: () => void;
 }
 
 export function ProgressCard({
@@ -24,9 +25,11 @@ export function ProgressCard({
   skippedCount = 0,
   packingFocusMode = false,
   onEnterPackingFocus,
+  onReset,
 }: ProgressCardProps) {
   const percentage = totalCount > 0 ? Math.round((packedCount / totalCount) * 100) : 0;
   const allDone = percentage === 100 && totalCount > 0;
+  const canReset = Boolean(onReset) && (packedCount > 0 || skippedCount > 0);
   const categoriesLabel = categories.map((c) => c.name).join(' + ');
 
   return (
@@ -72,18 +75,31 @@ export function ProgressCard({
             </p>
           </div>
         </div>
-        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-          {!packingFocusMode && onEnterPackingFocus && (
-            <button
-              type="button"
-              onClick={onEnterPackingFocus}
-              title="Włącz pełnoekranowy tryb pakowania"
-              className="px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <IconMaximize className="w-3.5 h-3.5" />
-              <span>Tryb pakowania</span>
-            </button>
-          )}
+        <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 shrink-0 flex-wrap">
+          <div className="flex items-center gap-2">
+            {canReset && (
+              <button
+                type="button"
+                onClick={onReset}
+                title="Odznacz wszystkie spakowane i przywróć pominięte w tym widoku"
+                className="px-3 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <IconReset className="w-3.5 h-3.5" />
+                <span>Resetuj pakowanie</span>
+              </button>
+            )}
+            {!packingFocusMode && onEnterPackingFocus && (
+              <button
+                type="button"
+                onClick={onEnterPackingFocus}
+                title="Włącz pełnoekranowy tryb pakowania"
+                className="px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <IconMaximize className="w-3.5 h-3.5" />
+                <span>Tryb pakowania</span>
+              </button>
+            )}
+          </div>
           <div className="text-right shrink-0">
             <div className="flex items-baseline justify-end gap-1.5">
               <span className="text-2xl font-black text-indigo-600">
