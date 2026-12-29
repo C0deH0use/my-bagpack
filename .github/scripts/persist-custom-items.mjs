@@ -521,7 +521,7 @@ function deleteItemsFromRepo(ids) {
   return { deletedItems, missingIds, imagesDeleted, imagesKept };
 }
 
-function mergeIntoItemsJson(items) {
+function mergeIntoItemsJson(items, authorMeta = {}) {
   const existing = loadItemsJson();
   const byId = new Map(existing.map((i) => [i.id, i]));
   let added = 0;
@@ -529,11 +529,19 @@ function mergeIntoItemsJson(items) {
 
   for (const item of items) {
     const prev = byId.get(item.id);
+    const resolvedAuthor = item.author || prev?.author || authorMeta.author || undefined;
+    const resolvedIssueNumber =
+      item.issueNumber || prev?.issueNumber || (authorMeta.issueNumber > 0 ? authorMeta.issueNumber : undefined);
+    const enriched = {
+      ...item,
+      ...(resolvedAuthor ? { author: resolvedAuthor } : {}),
+      ...(resolvedIssueNumber ? { issueNumber: resolvedIssueNumber } : {}),
+    };
     if (!prev) {
-      byId.set(item.id, item);
+      byId.set(item.id, enriched);
       added++;
-    } else if (JSON.stringify(prev) !== JSON.stringify(item)) {
-      byId.set(item.id, item);
+    } else if (JSON.stringify(prev) !== JSON.stringify(enriched)) {
+      byId.set(item.id, enriched);
       updated++;
     }
   }
@@ -760,6 +768,7 @@ async function handleIssueOpened() {
       version: 2,
       mode: 'update',
       issueNumber: Number(ISSUE_NUMBER),
+      author: (process.env.ISSUE_AUTHOR || '').trim(),
       items: [],
       previousImagesByKey: {},
       pending: {},
@@ -837,6 +846,7 @@ async function handleIssueOpened() {
     version: 2,
     mode: 'create',
     issueNumber: Number(ISSUE_NUMBER),
+    author: (process.env.ISSUE_AUTHOR || '').trim(),
     items: incoming,
     pending: {},
   };
@@ -932,7 +942,10 @@ async function handleApplyApproved() {
   }
 
   let extraNote = '';
-  const { added, updated } = mergeIntoItemsJson(items);
+  const { added, updated } = mergeIntoItemsJson(items, {
+    author: state.author || (process.env.ISSUE_AUTHOR || '').trim(),
+    issueNumber: Number(state.issueNumber || ISSUE_NUMBER),
+  });
   if (replacedImages.length > 0) {
     const { imagesDeleted } = cleanupUnusedImages(replacedImages, loadItemsJson());
     if (imagesDeleted.length > 0) {

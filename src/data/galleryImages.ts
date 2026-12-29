@@ -116,6 +116,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: 'spodniczka_aga', name: 'Spódniczka mini dopasowana czarna (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodniczka_aga.jpg' },
   { id: 'spodniczka_ania', name: 'Spódniczka dziecięca miętowa w kratkę (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/spodniczka_ania.jpg' },
   { id: 'biustonosz', name: 'Biustonosz sportowy / komfortowy (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/biustonosz.jpg' },
+  { id: 'biustonosz_sportowy', name: 'Biustonosz sportowy (Aga)', category: 'Odzież & Przeciwdeszczowe', url: '/items/biustonosz_sportowy.jpg' },
   { id: 'majtki_marek', name: 'Bokserki męskie (Marek)', category: 'Odzież & Przeciwdeszczowe', url: '/items/majtki_marek.jpg' },
   { id: 'majtki_ania', name: 'Majtki dziecięce w groszki (Ania)', category: 'Odzież & Przeciwdeszczowe', url: '/items/majtki_ania.jpg' },
 

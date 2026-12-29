@@ -17,15 +17,13 @@ interface CatalogPickerModalProps {
     categoryId: string,
     preferredVariantId?: string,
   ) => void;
-  onChangeVariant: (itemId: string, personId: string, variantId: string) => void;
   onCreateNew: () => void;
   onClose: () => void;
 }
 
 /**
  * Komponowanie kategorii z bazy elementów:
- * wybieramy osobę docelową i kategorię, a następnie zaznaczamy elementy
- * (oraz opcjonalnie ich wariant graficzny).
+ * wybieramy osobę docelową i kategorię, a następnie zaznaczamy elementy.
  */
 export function CatalogPickerModal({
   open,
@@ -34,7 +32,6 @@ export function CatalogPickerModal({
   items,
   assignments,
   onToggleAssignment,
-  onChangeVariant,
   onCreateNew,
   onClose,
 }: CatalogPickerModalProps) {
@@ -206,35 +203,6 @@ export function CatalogPickerModal({
                 </button>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {item.variants.length > 1 && (
-                    <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
-                      {item.variants.map((variant) => {
-                        const selected = variant.id === chosenVariant.id;
-                        return (
-                          <button
-                            key={variant.id}
-                            type="button"
-                            title={variant.label || 'Wybierz wariant'}
-                            onClick={() => onChangeVariant(item.id, activePerson.id, variant.id)}
-                            className={`w-7 h-7 rounded-lg border p-0.5 flex items-center justify-center cursor-pointer transition ${
-                              selected
-                                ? 'border-indigo-600 ring-2 ring-indigo-300 bg-indigo-50'
-                                : 'border-transparent opacity-55 hover:opacity-100'
-                            }`}
-                          >
-                            <ItemGraphic
-                              src={variant.src}
-                              alt={variant.label || item.name}
-                              svgFilter={activePerson.svgFilter}
-                              className="w-full h-full object-contain"
-                              emojiClassName="text-sm select-none"
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
                   <button
                     type="button"
                     onClick={() =>

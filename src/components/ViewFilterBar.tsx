@@ -33,6 +33,8 @@ interface ViewFilterBarProps {
   hasActiveFilters: boolean;
   /** Resetowanie filtrów i sortowania do stanu domyślnego */
   onResetFilters: () => void;
+  /** Tryb pełnoekranowego pakowania — pokazuje tylko statusy Do spakowania i Spakowane */
+  packingFocusMode?: boolean;
 }
 
 export function ViewFilterBar({
@@ -48,6 +50,7 @@ export function ViewFilterBar({
   onSearchChange,
   hasActiveFilters,
   onResetFilters,
+  packingFocusMode = false,
 }: ViewFilterBarProps) {
   const handleToggleNameSort = () => {
     if (sortBy === 'name-asc') {
@@ -78,25 +81,6 @@ export function ViewFilterBar({
           <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">
             Status:
           </span>
-
-          {/* Wszystkie */}
-          <button
-            onClick={() => onStatusFilterChange('all')}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-              statusFilter === 'all'
-                ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
-                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            <span>Wszystkie</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                statusFilter === 'all' ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
-              }`}
-            >
-              {totalCount}
-            </span>
-          </button>
 
           {/* Do spakowania */}
           <button
@@ -136,8 +120,8 @@ export function ViewFilterBar({
             </span>
           </button>
 
-          {/* Pominięte (pokazywane gdy coś pominięto lub filtr aktywny) */}
-          {(skippedCount > 0 || statusFilter === 'skipped') && (
+          {/* Pominięte (pokazywane gdy coś pominięto lub filtr aktywny, ukryte w trybie pakowania) */}
+          {!packingFocusMode && (skippedCount > 0 || statusFilter === 'skipped') && (
             <button
               onClick={() => onStatusFilterChange('skipped')}
               className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
@@ -153,6 +137,27 @@ export function ViewFilterBar({
                 }`}
               >
                 {skippedCount}
+              </span>
+            </button>
+          )}
+
+          {/* Wszystkie (ukryte w trybie pakowania) */}
+          {!packingFocusMode && (
+            <button
+              onClick={() => onStatusFilterChange('all')}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                statusFilter === 'all'
+                  ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <span>Wszystkie</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  statusFilter === 'all' ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {totalCount}
               </span>
             </button>
           )}

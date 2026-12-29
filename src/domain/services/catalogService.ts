@@ -12,12 +12,19 @@ export function normalizeCatalogItems(raw: unknown): CatalogItem[] {
 
     const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `item-${Date.now()}-${index}`;
     const { variants, defaultVariantId } = normalizeVariants(obj.variants, obj.defaultVariantId);
+    const author = typeof obj.author === 'string' && obj.author.trim() ? obj.author.trim() : undefined;
+    const issueNumber =
+      typeof obj.issueNumber === 'number' && Number.isInteger(obj.issueNumber) && obj.issueNumber > 0
+        ? obj.issueNumber
+        : undefined;
 
     byId.set(id, {
       id,
       name: obj.name.trim(),
       defaultVariantId,
       variants,
+      ...(author ? { author } : {}),
+      ...(issueNumber !== undefined ? { issueNumber } : {}),
     });
   });
 
@@ -31,18 +38,23 @@ function upgradePendingImagesFromRepo(item: CatalogItem, repoItem: CatalogItem |
   const repoVarById = new Map(repoItem.variants.map((v) => [v.id, v]));
   cloned.variants = cloned.variants.map((v) => {
     const rv = repoVarById.get(v.id);
-    if (rv?.src.startsWith('/items/') && v.src === 'emoji:📦') {
+    if (rv?.src.startsWith('/items/') && (v.src === 'emoji:📦' || v.src.startsWith('svg:'))) {
       return { ...v, src: rv.src };
     }
     return v;
   });
+  if (!cloned.author && repoItem.author) cloned.author = repoItem.author;
+  if (cloned.issueNumber === undefined && repoItem.issueNumber !== undefined) {
+    cloned.issueNumber = repoItem.issueNumber;
+  }
   return cloned;
 }
 
 /**
  * Scala zapisany katalog użytkownika z jednolitym katalogiem repozytorium (`items.json`).
  * Wpisy użytkownika o tym samym ID zachowują lokalne zmiany, przy czym tymczasowy
- * placeholder `emoji:📦` zostaje automatycznie zastąpiony wygenerowaną grafiką z repo.
+ * placeholder `emoji:📦` lub starszy wektor `svg:...` zostają automatycznie zastąpione
+ * wygenerowaną grafiką `/items/...` z repo (dla tego samego ID wariantu).
  * Nowe elementy z repozytorium (nieobecne w `deletedIds`) są automatycznie dopisywane.
  */
 export function mergeCatalogWithRepo(
@@ -73,6 +85,8 @@ export function cloneCatalogItem(item: CatalogItem): CatalogItem {
     name: item.name,
     defaultVariantId: item.defaultVariantId,
     variants: item.variants.map((v) => ({ ...v })),
+    ...(item.author ? { author: item.author } : {}),
+    ...(item.issueNumber !== undefined ? { issueNumber: item.issueNumber } : {}),
   };
 }
 

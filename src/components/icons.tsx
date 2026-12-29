@@ -119,3 +119,32 @@ export function IconLink({ className }: IconProps) {
     </svg>
   );
 }
+
+export function IconMaximize({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </svg>
+  );
+}
+
+export function IconMinimize({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+    </svg>
+  );
+}
+
+export function IconImageOff({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path d="m2 2 20 20" />
+      <path d="M10.41 10.41a2 2 0 1 1-2.83-2.83" />
+      <path d="M13.5 13.5 6 21" />
+      <path d="m18 12 3 3" />
+      <path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59" />
+      <path d="M21 15V5a2 2 0 0 0-2-2H9" />
+    </svg>
+  );
+}

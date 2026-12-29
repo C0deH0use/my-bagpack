@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   CatalogItem,
   Category,
@@ -32,18 +32,35 @@ export function ImageLightboxModal({
   onEdit,
   onClose,
 }: ImageLightboxModalProps) {
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+
+  useEffect(() => {
+    setSelectedVariantId(variant?.id ?? null);
+    setZoomed(false);
+  }, [item?.id, variant?.id]);
+
   useEffect(() => {
     if (!item) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (zoomed) {
+          setZoomed(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [item, onClose]);
+  }, [item, zoomed, onClose]);
 
   if (!item) return null;
 
-  const activeVariant = variant ?? resolveVariantForItem(item);
+  const activeVariant =
+    (selectedVariantId ? item.variants.find((v) => v.id === selectedVariantId) : null) ??
+    variant ??
+    resolveVariantForItem(item);
   const itemAssignments = assignments.filter((a) => a.itemId === item.id);
   const scopedAssignments = person
     ? itemAssignments.filter((a) => a.personId === person.id)
@@ -115,15 +132,24 @@ export function ImageLightboxModal({
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4 overflow-hidden">
-          <div className="flex-1 min-h-[180px] min-w-0 bg-slate-50/70 border border-slate-100 rounded-2xl p-4 sm:p-6 flex items-center justify-center overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setZoomed(true)}
+            title="Kliknij, aby powiększyć grafikę"
+            aria-label={`Powiększ grafikę: ${item.name}`}
+            className="flex-1 min-h-[180px] min-w-0 bg-slate-50/70 hover:bg-slate-100/80 border border-slate-100 hover:border-indigo-200 rounded-2xl p-4 sm:p-6 flex items-center justify-center overflow-hidden cursor-zoom-in transition group relative"
+          >
             <ItemGraphic
               src={activeVariant.src}
               alt={item.name}
               svgFilter={person?.svgFilter}
-              className="w-full h-full object-contain rounded-xl select-none"
-              emojiClassName="text-[min(24vw,24vh)] leading-none select-none"
+              className="w-full h-full object-contain rounded-xl select-none transition-transform duration-200 group-hover:scale-[1.03]"
+              emojiClassName="text-[min(24vw,24vh)] leading-none select-none transition-transform duration-200 group-hover:scale-105"
             />
-          </div>
+            <span className="absolute bottom-2.5 right-2.5 px-2 py-1 rounded-lg bg-slate-900/65 text-white text-[10px] font-bold opacity-0 group-hover:opacity-100 transition pointer-events-none">
+              🔍 Powiększ
+            </span>
+          </button>
 
           <aside className="w-full md:w-80 lg:w-96 shrink-0 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto">
             {person && (
@@ -162,10 +188,15 @@ export function ImageLightboxModal({
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {item.variants.map((v) => (
-                    <div
+                    <button
                       key={v.id}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border text-xs bg-white ${
-                        v.id === activeVariant.id ? 'border-indigo-500 ring-1 ring-indigo-300' : 'border-slate-200'
+                      type="button"
+                      onClick={() => setSelectedVariantId(v.id)}
+                      title={`Pokaż wariant: ${v.label || 'Wariant'}`}
+                      className={`flex items-center gap-1.5 px-2 py-1 rounded-xl border text-xs bg-white cursor-pointer transition ${
+                        v.id === activeVariant.id
+                          ? 'border-indigo-500 ring-1 ring-indigo-300'
+                          : 'border-slate-200 hover:border-indigo-300'
                       }`}
                     >
                       <span className="w-6 h-6 flex items-center justify-center shrink-0">
@@ -177,7 +208,7 @@ export function ImageLightboxModal({
                         />
                       </span>
                       <span className="font-semibold text-slate-700">{v.label || 'Wariant'}</span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -250,6 +281,46 @@ export function ImageLightboxModal({
           </aside>
         </div>
       </div>
+
+      {zoomed && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8 cursor-zoom-out"
+          onClick={(e) => {
+            e.stopPropagation();
+            setZoomed(false);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Powiększona grafika: ${item.name}`}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setZoomed(false);
+            }}
+            aria-label="Zamknij powiększenie"
+            className="fixed top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+          >
+            <IconClose className="w-5 h-5" />
+          </button>
+          <div
+            className="w-full h-full max-w-[92vw] max-h-[90vh] bg-white rounded-3xl p-4 sm:p-8 flex items-center justify-center shadow-2xl"
+            onClick={(e) => {
+              e.stopPropagation();
+              setZoomed(false);
+            }}
+          >
+            <ItemGraphic
+              src={activeVariant.src}
+              alt={item.name}
+              svgFilter={person?.svgFilter}
+              className="w-full h-full object-contain select-none"
+              emojiClassName="text-[min(45vw,45vh)] leading-none select-none"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CatalogItem,
   Category,
+  EasterEggGame,
   GraphicVariant,
   PackingCardEntry,
   Person,
@@ -9,6 +10,12 @@ import type {
 import { CATEGORIES } from './data/categories';
 import { REPO_ALL_ITEM_IDS } from './data/defaultItems';
 import * as assignmentService from './domain/services/assignmentService';
+import {
+  hasClaimedEasterEgg,
+  markEasterEggClaimed,
+  resolveEasterEggGame,
+  resolveTripMainEasterEggCategoryId,
+} from './domain/services/easterEggService';
 import {
   ALL_PERSONS_ID,
   findPersonById,
@@ -19,6 +26,7 @@ import {
 import { formatTripPersonsLabel, snapshotViewToTripData } from './domain/services/tripService';
 import {
   buildCreateItemsIssueExport,
+  buildDeleteItemsIssueExport,
   buildUpdateItemsIssueExport,
 } from './infra/githubIssueExport';
 import { usePackingList } from './hooks/usePackingList';
@@ -29,16 +37,17 @@ import { PersonTabs } from './components/PersonTabs';
 import { ProgressCard } from './components/ProgressCard';
 import { ItemCard } from './components/ItemCard';
 import { EmptyState } from './components/EmptyState';
-import { ItemModal } from './components/ItemModal';
+import { ItemEditor } from './components/ItemEditor';
 import { CatalogPickerModal } from './components/CatalogPickerModal';
 import { ViewFilterBar, type SortOption, type StatusFilter } from './components/ViewFilterBar';
-import { AdminPanel, type ImportPayload } from './components/AdminPanel';
+import { AdminPanel, type AdminTab, type ImportPayload } from './components/AdminPanel';
 import { HistoryModal } from './components/HistoryModal';
 import { TripsModal } from './components/TripsModal';
 import { ActiveTripCard } from './components/ActiveTripCard';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
+import { EasterEggOverlay } from './components/EasterEggOverlay';
 import { ConfettiCanvas, type ConfettiHandle } from './components/ConfettiCanvas';
-import { IconPlus } from './components/icons';
+import { IconMinimize, IconPlus } from './components/icons';
 
 const ACTIVE_TRIP_KEY = 'mpc_active_trip_id';
 
@@ -64,17 +73,19 @@ export default function App() {
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>(() => allFamilyIds);
   const [includeShared, setIncludeShared] = useState(true);
 
-  const [itemModalOpen, setItemModalOpen] = useState(false);
+  const [itemEditorOpen, setItemEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('unpacked');
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [searchQuery, setSearchQuery] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('items');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [tripsOpen, setTripsOpen] = useState(false);
   const [tripsModalMode, setTripsModalMode] = useState<'list' | 'snapshot' | 'edit'>('list');
   const [tripsEditId, setTripsEditId] = useState<string | null>(null);
+  const [packingFocusMode, setPackingFocusMode] = useState(false);
   const [activeTripId, setActiveTripId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(ACTIVE_TRIP_KEY);
@@ -91,6 +102,11 @@ export default function App() {
   const [celebration, setCelebration] = useState<{
     categories: Category[];
     persons: Person[];
+  } | null>(null);
+  const [activeEasterEgg, setActiveEasterEgg] = useState<{
+    game: EasterEggGame;
+    person: Person;
+    category: Category;
   } | null>(null);
 
   const confettiRef = useRef<ConfettiHandle>(null);
@@ -276,15 +292,52 @@ export default function App() {
   }, [packingCards, statusFilter, searchQuery, sortBy, viewSkippedCount]);
 
   const hasActiveFilters =
-    statusFilter !== 'all' ||
+    statusFilter !== 'unpacked' ||
     sortBy !== 'default' ||
     searchQuery.trim() !== '';
 
   const handleResetFilters = () => {
-    setStatusFilter('all');
+    setStatusFilter('unpacked');
     setSortBy('default');
     setSearchQuery('');
   };
+
+  const enterPackingFocusMode = () => {
+    if (statusFilter === 'skipped' || statusFilter === 'all') {
+      setStatusFilter('unpacked');
+    }
+    setPackingFocusMode(true);
+  };
+
+  useEffect(() => {
+    if (!packingFocusMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (
+        activeEasterEgg ||
+        previewState ||
+        pickerOpen ||
+        tripsOpen ||
+        historyOpen ||
+        itemEditorOpen ||
+        settingsOpen
+      ) {
+        return;
+      }
+      setPackingFocusMode(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    packingFocusMode,
+    activeEasterEgg,
+    previewState,
+    pickerOpen,
+    tripsOpen,
+    historyOpen,
+    itemEditorOpen,
+    settingsOpen,
+  ]);
 
   const doneIds = useMemo(
     () =>
@@ -313,6 +366,54 @@ export default function App() {
     return done;
   }, [list.persons, list.assignments, selectedCategoryIds]);
 
+  // Skrót klawiaturowy do szybkiego testowania gry lokalnie (tylko w trybie dev: Vite)
+  // Ctrl/Cmd + Shift + E lub Alt + E uruchamia mini-grę dla aktywnej osoby i kategorii.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      ) {
+        return;
+      }
+      const isTrigger =
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') ||
+        (e.altKey && e.key.toLowerCase() === 'e');
+      if (!isTrigger) return;
+      e.preventDefault();
+
+      const person =
+        (inTripPackingMode
+          ? findPersonById(list.persons, tripActivePersonId)
+          : currentPerson) ??
+        list.persons.find((p) => p.id === 'ania') ??
+        familyMembers[0] ??
+        sharedPerson;
+
+      const mainCatId = activeTrip
+        ? resolveTripMainEasterEggCategoryId(activeTrip.categoryIds, activeTrip.easterEggCategoryId)
+        : null;
+      const category =
+        (mainCatId ? CATEGORIES.find((c) => c.id === mainCatId) : null) ??
+        selectedCategories[0] ??
+        CATEGORIES.find((c) => c.id === 'zima') ??
+        CATEGORIES[0];
+
+      const game = resolveEasterEggGame(person, category);
+      if (game) {
+        playSound('complete');
+        setActiveEasterEgg({ game, person, category });
+        showToast(`🎮 [DEV] Test gry: ${person.name} × ${category.name}`);
+      } else {
+        showToast(`Brak przypisanej gry dla ${person.name} × ${category.name}`);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTrip, currentPerson, familyMembers, inTripPackingMode, list.persons, selectedCategories, sharedPerson, tripActivePersonId]);
+
   useEffect(() => {
     if (!celebration) return;
     const timer = setTimeout(() => setCelebration(null), 2800);
@@ -328,6 +429,7 @@ export default function App() {
 
   const handleTogglePacked = (itemId: string, personId: string, catIds: string[]) => {
     if (catIds.length === 0) return;
+    const prevAssignments = list.assignments;
     const nextAssignments = list.togglePacked(itemId, personId, catIds);
     const catSet = new Set(catIds);
     const isNowPacked = nextAssignments
@@ -335,6 +437,41 @@ export default function App() {
       .every((a) => a.packed);
 
     playSound(isNowPacked ? 'check' : 'uncheck');
+
+    // Easter Egg: w trybie zaplanowanego wyjazdu uruchamia się RAZ na wyjazd,
+    // wyłącznie dla wybranej głównej kategorii (np. "Zima"), gdy dana osoba
+    // właśnie spakuje w niej wszystkie niepominięte rzeczy.
+    let triggeredEasterEgg = false;
+    if (isNowPacked && inTripPackingMode && activeTrip) {
+      const mainCatId = resolveTripMainEasterEggCategoryId(
+        activeTrip.categoryIds,
+        activeTrip.easterEggCategoryId,
+      );
+      if (mainCatId && catIds.includes(mainCatId) && !hasClaimedEasterEgg(activeTrip.id, personId, mainCatId)) {
+        const prevCatActive = prevAssignments.filter(
+          (a) => a.personId === personId && a.categoryId === mainCatId && !a.skipped,
+        );
+        const nextCatActive = nextAssignments.filter(
+          (a) => a.personId === personId && a.categoryId === mainCatId && !a.skipped,
+        );
+        const wasCatDone = prevCatActive.length > 0 && prevCatActive.every((a) => a.packed);
+        const isCatDone = nextCatActive.length > 0 && nextCatActive.every((a) => a.packed);
+        if (!wasCatDone && isCatDone) {
+          const category = CATEGORIES.find((c) => c.id === mainCatId);
+          const targetPerson = findPersonById(list.persons, personId);
+          if (category) {
+            const game = resolveEasterEggGame(targetPerson, category);
+            if (game) {
+              markEasterEggClaimed(activeTrip.id, personId, mainCatId);
+              triggeredEasterEgg = true;
+              playSound('complete');
+              confettiRef.current?.fire();
+              setActiveEasterEgg({ game, person: targetPerson, category });
+            }
+          }
+        }
+      }
+    }
 
     const nextCards = assignmentService.buildPackingCards({
       items: list.items,
@@ -347,7 +484,7 @@ export default function App() {
     });
     const relevant = nextCards.filter((c) => !c.isSkipped);
     const allPacked = relevant.length > 0 && relevant.every((c) => c.isPacked);
-    if (isNowPacked && allPacked) {
+    if (isNowPacked && allPacked && !triggeredEasterEgg) {
       playSound('complete');
       confettiRef.current?.fire();
       setCelebration({ categories: selectedCategories, persons: activePersons });
@@ -380,7 +517,7 @@ export default function App() {
 
     if (window.confirm(`Zacząć od zera w ${catLabel}${personsText} (${details.join(', ')})?`)) {
       list.resetCategory(selectedCategoryIds, resetTargets);
-      if (statusFilter === 'skipped') setStatusFilter('all');
+      if (statusFilter === 'skipped') setStatusFilter('unpacked');
       playSound('uncheck');
     }
   };
@@ -405,30 +542,39 @@ export default function App() {
 
   const openAddModal = () => {
     setEditingItem(null);
-    setItemModalOpen(true);
+    setItemEditorOpen(true);
   };
 
   const openEditModal = (item: CatalogItem) => {
     setEditingItem(item);
-    setItemModalOpen(true);
+    setItemEditorOpen(true);
   };
 
-  const handleSubmitItem = (values: Parameters<typeof list.addItem>[0], id?: string) => {
+  const handleSubmitItem = (
+    values: Parameters<typeof list.addItem>[0],
+    id?: string,
+    options?: { sendToGitHub?: boolean },
+  ) => {
     const aiRequests = values.variants
       .filter((v) => v.generateAiImage)
       .map((v) => ({
         variantId: v.id,
         ...(v.imagePrompt?.trim() ? { imagePrompt: v.imagePrompt.trim() } : {}),
       }));
+    const shouldOpenGitHub = Boolean(options?.sendToGitHub) || aiRequests.length > 0;
 
     if (id) {
       const updated = list.updateItem(id, values);
-      if (updated && aiRequests.length > 0) {
+      if (updated && shouldOpenGitHub) {
         const result = REPO_ALL_ITEM_IDS.has(id)
-          ? buildUpdateItemsIssueExport([{ id, item: updated, generateVariants: aiRequests }])
+          ? buildUpdateItemsIssueExport([
+              { id, item: updated, ...(aiRequests.length > 0 ? { generateVariants: aiRequests } : {}) },
+            ])
           : buildCreateItemsIssueExport(
               [updated],
-              aiRequests.map((r) => ({ itemId: updated.id, ...r })),
+              aiRequests.length > 0
+                ? aiRequests.map((r) => ({ itemId: updated.id, ...r }))
+                : undefined,
             );
         if (result.needsClipboardPaste) {
           void navigator.clipboard.writeText(result.json).catch(() => {});
@@ -437,13 +583,17 @@ export default function App() {
         showToast(
           `Otwarto Issue ${result.operation} na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.`,
         );
+      } else if (updated) {
+        showToast(`✓ Zapisano „${updated.name}”`);
       }
     } else {
       const created = list.addItem(values);
-      if (aiRequests.length > 0) {
+      if (shouldOpenGitHub) {
         const result = buildCreateItemsIssueExport(
           [created],
-          aiRequests.map((r) => ({ itemId: created.id, ...r })),
+          aiRequests.length > 0
+            ? aiRequests.map((r) => ({ itemId: created.id, ...r }))
+            : undefined,
         );
         if (result.needsClipboardPaste) {
           void navigator.clipboard.writeText(result.json).catch(() => {});
@@ -452,10 +602,39 @@ export default function App() {
         showToast(
           'Otwarto Issue CREATE na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.',
         );
+      } else {
+        showToast(`✓ Dodano „${created.name}”`);
       }
     }
-    setItemModalOpen(false);
+    setItemEditorOpen(false);
     setEditingItem(null);
+  };
+
+  const handleDeleteLocalFromEditor = (item: CatalogItem) => {
+    const inRepo = REPO_ALL_ITEM_IDS.has(item.id);
+    const repoHint = inRepo
+      ? '\n\nElement nadal pozostanie w repozytorium GitHub (src/data/items.json).'
+      : '';
+    if (
+      !window.confirm(
+        `Usunąć „${item.name}” lokalnie (z tego urządzenia${list.cloudConnected ? ' i chmury Gist' : ''})?${repoHint}`,
+      )
+    ) {
+      return;
+    }
+    list.deleteItem(item.id);
+    setItemEditorOpen(false);
+    setEditingItem(null);
+    showToast(`Usunięto lokalnie „${item.name}”. 🗑️`);
+  };
+
+  const handleDeleteGitHubFromEditor = (item: CatalogItem) => {
+    const result = buildDeleteItemsIssueExport([item]);
+    if (result.needsClipboardPaste) {
+      void navigator.clipboard.writeText(result.json).catch(() => {});
+    }
+    window.open(result.url, '_blank', 'noopener,noreferrer');
+    showToast('Otwarto Issue DELETE na GitHubie — kliknij Create i zatwierdź przyciskiem Approve.');
   };
 
   const handleImport = (payload: ImportPayload) => {
@@ -477,15 +656,21 @@ export default function App() {
     setTripsOpen(true);
   };
 
-  const handleApplyTrip = (tripId: string, options: { clearPacked?: boolean } = {}) => {
+  const handleApplyTrip = (
+    tripId: string,
+    options: { clearPacked?: boolean; enterFocusMode?: boolean } = {},
+  ) => {
     const applied = list.applyTrip(tripId, options);
     if (!applied) return;
     setSelectedCategoryIds(applied.categoryIds.length > 0 ? [...applied.categoryIds] : ['wyjazd']);
     setTripActivePersonId(
       applied.personIds[0] ?? (applied.includeShared ? sharedPerson.id : allFamilyIds[0] ?? SHARED_PERSON_ID),
     );
-    setStatusFilter('all');
+    setStatusFilter('unpacked');
     persistActiveTripId(applied.id);
+    if (options.enterFocusMode) {
+      setPackingFocusMode(true);
+    }
     playSound('check');
     showToast(`${applied.icon} Załadowano szablon „${applied.name}”`);
   };
@@ -509,7 +694,9 @@ export default function App() {
     list.updateTrip(activeTrip.id, {
       name: activeTrip.name,
       icon: activeTrip.icon,
-      notes: activeTrip.notes,
+      ...(activeTrip.easterEggCategoryId
+        ? { easterEggCategoryId: activeTrip.easterEggCategoryId }
+        : {}),
       ...snap,
     });
     showToast(`💾 Zaktualizowano szablon „${activeTrip.name}”`);
@@ -548,7 +735,7 @@ export default function App() {
         setTripActivePersonId(
           applied.personIds[0] ?? (applied.includeShared ? sharedPerson.id : allFamilyIds[0] ?? SHARED_PERSON_ID),
         );
-        setStatusFilter('all');
+        setStatusFilter('unpacked');
         persistActiveTripId(applied.id);
         showToast(`${applied.icon} Otwarto szablon „${applied.name}” z linku`);
       }
@@ -576,7 +763,18 @@ export default function App() {
     <div className="min-h-screen text-slate-800 pb-24 sm:pb-12">
       <ConfettiCanvas ref={confettiRef} />
 
-      {celebration && (
+      {activeEasterEgg && (
+        <EasterEggOverlay
+          game={activeEasterEgg.game}
+          person={activeEasterEgg.person}
+          category={activeEasterEgg.category}
+          allowReplay={import.meta.env.DEV}
+          durationSeconds={activeEasterEgg.game.durationSeconds ?? 10}
+          onClose={() => setActiveEasterEgg(null)}
+        />
+      )}
+
+      {celebration && !activeEasterEgg && (
         <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none no-print">
           <div className="bounce-in bg-white rounded-3xl shadow-2xl border-4 border-emerald-300 px-10 py-8 text-center">
             <div className="text-7xl mb-3 wiggle">
@@ -597,30 +795,56 @@ export default function App() {
         </div>
       )}
 
-      <Header
-        syncStatus={list.syncStatus}
-        settingsOpen={settingsOpen}
-        tripsCount={list.trips.length}
-        onOpenSettings={() => setSettingsOpen((prev) => !prev)}
-        onOpenTrips={() => openTripsModal('list')}
-        onOpenHistory={() => setHistoryOpen(true)}
-        onReset={handleReset}
-        onAdd={() => {
-          setSettingsOpen(false);
-          openAddModal();
-        }}
-      />
+      {!packingFocusMode && (
+        <Header
+          syncStatus={list.syncStatus}
+          settingsOpen={settingsOpen}
+          tripsCount={list.trips.length}
+          onOpenSettings={() => {
+            setItemEditorOpen(false);
+            setEditingItem(null);
+            setAdminInitialTab('items');
+            setSettingsOpen((prev) => !prev);
+          }}
+          onOpenTrips={() => openTripsModal('list')}
+          onOpenHistory={() => setHistoryOpen(true)}
+          onReset={handleReset}
+          onAdd={() => {
+            setSettingsOpen(false);
+            openAddModal();
+          }}
+        />
+      )}
 
-      {settingsOpen ? (
+      {itemEditorOpen ? (
+        <ItemEditor
+          editingItem={editingItem}
+          persons={list.persons}
+          assignments={list.assignments}
+          defaultCategoryIds={settingsOpen ? [] : selectedCategoryIds}
+          defaultPersonId={currentPerson ? currentPerson.id : sharedPerson.id}
+          backLabel={settingsOpen ? '← Katalog' : '← Wróć do listy'}
+          onCancel={() => {
+            setItemEditorOpen(false);
+            setEditingItem(null);
+          }}
+          onSubmit={handleSubmitItem}
+          onDeleteLocal={handleDeleteLocalFromEditor}
+          onDeleteFromGitHub={handleDeleteGitHubFromEditor}
+        />
+      ) : settingsOpen ? (
         <AdminPanel
           cloudConnected={list.cloudConnected}
+          initialTab={adminInitialTab}
           persons={list.persons}
           items={list.items}
           deletedItemIds={list.deletedItemIds}
           assignments={list.assignments}
           trips={list.trips}
           onClose={() => setSettingsOpen(false)}
+          onAddItem={openAddModal}
           onEditItem={openEditModal}
+          onPreviewItem={(item) => setPreviewState({ item, person: null, variant: null })}
           onDeleteItems={list.deleteItems}
           onRestoreLocalItem={list.restoreLocalItem}
           onCreatePerson={list.createPerson}
@@ -629,83 +853,106 @@ export default function App() {
           onDeletePerson={list.deletePerson}
           onConnect={list.connectCloud}
           onDisconnect={list.disconnectCloud}
+          onSyncNow={list.syncNow}
+          onRestoreRevision={list.restoreRevision}
           onImport={handleImport}
           onResetToDefaults={list.resetToDefaults}
           onDeleteCloud={list.deleteCloud}
         />
       ) : (
-        <main className="max-w-6xl mx-auto px-4 mt-5">
-          <section className="bg-white/90 backdrop-blur-xs rounded-3xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 mb-5 space-y-3.5 no-print">
-            <CategoryTabs
-              categories={CATEGORIES}
-              selectedIds={selectedCategoryIds}
-              doneIds={doneIds}
-              onToggleCategory={handleToggleCategory}
-            />
+        <main className={packingFocusMode ? 'max-w-7xl mx-auto px-4 sm:px-6 pt-4' : 'max-w-6xl mx-auto px-4 mt-5'}>
+          {packingFocusMode && (
+            <div className="flex items-center justify-between gap-2 mb-3 no-print">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <span>🎒</span>
+                <span>Tryb pakowania</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setPackingFocusMode(false)}
+                title="Wyjdź z trybu pełnoekranowego (Esc)"
+                className="px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900 text-xs font-bold shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <IconMinimize className="w-3.5 h-3.5" />
+                <span>Wyjdź z pełnego ekranu</span>
+                <span className="hidden sm:inline text-[10px] font-semibold text-slate-400">(Esc)</span>
+              </button>
+            </div>
+          )}
 
-            {!inTripPackingMode && (
-              <div className="pt-3 border-t border-slate-100">
-                <PersonTabs
-                  persons={list.persons}
-                  selectedPersonIds={selectedPersonIds}
-                  includeShared={includeShared}
-                  doneIds={personDoneIds}
-                  onTogglePerson={handleTogglePerson}
-                  onToggleShared={handleToggleShared}
-                />
-              </div>
-            )}
+          {!packingFocusMode && (
+            <section className="bg-white/90 backdrop-blur-xs rounded-3xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 mb-5 space-y-3.5 no-print">
+              <CategoryTabs
+                categories={CATEGORIES}
+                selectedIds={selectedCategoryIds}
+                doneIds={doneIds}
+                onToggleCategory={handleToggleCategory}
+              />
 
-            {!activeTrip && (
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-                    Szablony:
-                  </span>
-                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1">
-                    <span>✓</span>
-                    <span>Bez szablonu</span>
-                  </span>
-                  {list.trips.slice(0, 4).map((trip) => (
+              {!inTripPackingMode && (
+                <div className="pt-3 border-t border-slate-100">
+                  <PersonTabs
+                    persons={list.persons}
+                    selectedPersonIds={selectedPersonIds}
+                    includeShared={includeShared}
+                    doneIds={personDoneIds}
+                    onTogglePerson={handleTogglePerson}
+                    onToggleShared={handleToggleShared}
+                  />
+                </div>
+              )}
+
+              {!activeTrip && (
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                      Szablony:
+                    </span>
+                    <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1">
+                      <span>✓</span>
+                      <span>Bez szablonu</span>
+                    </span>
+                    {list.trips.slice(0, 4).map((trip) => (
+                      <button
+                        key={trip.id}
+                        type="button"
+                        onClick={() => handleApplyTrip(trip.id)}
+                        className="px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>{trip.icon}</span>
+                        <span>{trip.name}</span>
+                      </button>
+                    ))}
+                    {list.trips.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => openTripsModal('list')}
+                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer"
+                      >
+                        +{list.trips.length - 4} więcej
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
-                      key={trip.id}
                       type="button"
-                      onClick={() => handleApplyTrip(trip.id)}
-                      className="px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                      onClick={() => openTripsModal('snapshot')}
+                      className="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition cursor-pointer"
                     >
-                      <span>{trip.icon}</span>
-                      <span>{trip.name}</span>
+                      📸 Zapisz widok jako szablon
                     </button>
-                  ))}
-                  {list.trips.length > 4 && (
                     <button
                       type="button"
                       onClick={() => openTripsModal('list')}
-                      className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer"
+                      className="px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
                     >
-                      +{list.trips.length - 4} więcej
+                      🗺️ Zarządzaj ({list.trips.length})
                     </button>
-                  )}
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openTripsModal('snapshot')}
-                    className="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition cursor-pointer"
-                  >
-                    📸 Zapisz widok jako szablon
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openTripsModal('list')}
-                    className="px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
-                  >
-                    🗺️ Zarządzaj ({list.trips.length})
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
+              )}
+            </section>
+          )}
 
           {activeTrip && (
             <section className="mb-5 no-print">
@@ -714,6 +961,7 @@ export default function App() {
                 tripsCount={list.trips.length}
                 progress={activeTripProgress}
                 activePersonId={tripActivePersonId}
+                packingFocusMode={packingFocusMode}
                 onFocusParticipant={setTripActivePersonId}
                 onUpdateFromCurrent={handleUpdateActiveTripFromCurrent}
                 onEdit={() => openTripsModal('edit', activeTrip.id)}
@@ -730,6 +978,8 @@ export default function App() {
             packedCount={totalContextPacked}
             totalCount={activePackingCards.length}
             skippedCount={totalContextSkipped}
+            packingFocusMode={packingFocusMode}
+            onEnterPackingFocus={enterPackingFocusMode}
           />
 
           <div className="hidden print:block mb-6 text-center border-b pb-4">
@@ -754,13 +1004,29 @@ export default function App() {
             onSearchChange={setSearchQuery}
             hasActiveFilters={hasActiveFilters}
             onResetFilters={handleResetFilters}
+            packingFocusMode={packingFocusMode}
           />
 
           {viewTotalCount === 0 ? (
-            <EmptyState
-              onAdd={openAddModal}
-              onPickFromCatalog={() => setPickerOpen(true)}
-            />
+            packingFocusMode ? (
+              <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-slate-300 p-6 no-print">
+                <div className="text-5xl mb-3">📦</div>
+                <h3 className="text-lg font-bold text-slate-700 mb-1">Tu jeszcze nic nie ma</h3>
+                <p className="text-sm text-slate-500 mb-4">Wyjdź z trybu pełnoekranowego, aby dodać rzeczy do tej listy.</p>
+                <button
+                  type="button"
+                  onClick={() => setPackingFocusMode(false)}
+                  className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700 transition cursor-pointer"
+                >
+                  Wyjdź z pełnego ekranu
+                </button>
+              </div>
+            ) : (
+              <EmptyState
+                onAdd={openAddModal}
+                onPickFromCatalog={() => setPickerOpen(true)}
+              />
+            )
           ) : displayedPackingCards.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 p-6 no-print">
               <div className="text-4xl mb-3">
@@ -790,27 +1056,59 @@ export default function App() {
                       ? 'Żadna rzecz nie jest obecnie pominięta na ten wyjazd.'
                       : 'Żadna rzecz nie spełnia kryteriów wyszukiwania lub wybranych filtrów.'}
               </p>
-              <button
-                onClick={handleResetFilters}
-                className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700 transition shadow-sm"
-              >
-                Pokaż wszystkie przedmioty
-              </button>
+              {packingFocusMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (searchQuery.trim()) {
+                      setSearchQuery('');
+                    } else if (statusFilter === 'unpacked') {
+                      setStatusFilter('packed');
+                      setSortBy('default');
+                    } else {
+                      setStatusFilter('unpacked');
+                      setSortBy('default');
+                    }
+                  }}
+                  className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700 transition shadow-sm cursor-pointer"
+                >
+                  {searchQuery.trim()
+                    ? 'Wyczyść wyszukiwanie'
+                    : statusFilter === 'unpacked'
+                      ? 'Zobacz spakowane'
+                      : 'Pokaż do spakowania'}
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setSortBy('default');
+                    setSearchQuery('');
+                  }}
+                  className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm hover:bg-indigo-700 transition shadow-sm cursor-pointer"
+                >
+                  Pokaż wszystkie przedmioty
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div
+              className={
+                packingFocusMode
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
+                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+              }
+            >
               {displayedPackingCards.map((entry) => (
                 <ItemCard
                   key={entry.key}
                   entry={entry}
                   selectedCategories={selectedCategories}
                   showOwner={!inTripPackingMode && (selectedPersonIds.length > 1 || (includeShared && selectedPersonIds.length > 0))}
+                  packingFocusMode={packingFocusMode}
                   onToggle={handleTogglePacked}
                   onToggleSkip={handleToggleSkip}
                   onChangeQuantity={handleChangeQuantity}
-                  onChangeVariant={(itemId, personId, variantId, catIds) =>
-                    list.setVariantForRelation(itemId, personId, variantId, catIds)
-                  }
                   onEdit={openEditModal}
                   onRemove={(itemId, personId, catIds) =>
                     list.unassignCategories(itemId, personId, catIds)
@@ -820,29 +1118,20 @@ export default function App() {
                   }
                 />
               ))}
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                className="rounded-3xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 transition flex flex-col items-center justify-center gap-2 p-6 min-h-[180px] cursor-pointer"
-              >
-                <span className="text-4xl">📦</span>
-                <span className="font-bold text-sm">Dodaj z katalogu</span>
-              </button>
+              {!packingFocusMode && (
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="rounded-3xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 transition flex flex-col items-center justify-center gap-2 p-6 min-h-[180px] cursor-pointer"
+                >
+                  <span className="text-4xl">📦</span>
+                  <span className="font-bold text-sm">Dodaj z katalogu</span>
+                </button>
+              )}
             </div>
           )}
         </main>
       )}
-
-      <ItemModal
-        open={itemModalOpen}
-        editingItem={editingItem}
-        persons={list.persons}
-        assignments={list.assignments}
-        defaultCategoryIds={selectedCategoryIds}
-        defaultPersonId={currentPerson ? currentPerson.id : sharedPerson.id}
-        onClose={() => setItemModalOpen(false)}
-        onSubmit={handleSubmitItem}
-      />
 
       <CatalogPickerModal
         open={pickerOpen}
@@ -851,9 +1140,6 @@ export default function App() {
         items={list.items}
         assignments={list.assignments}
         onToggleAssignment={list.toggleCategoryAssignment}
-        onChangeVariant={(itemId, personId, variantId) =>
-          list.setVariantForRelation(itemId, personId, variantId)
-        }
         onCreateNew={() => {
           setPickerOpen(false);
           openAddModal();
@@ -880,19 +1166,26 @@ export default function App() {
         onDuplicateTrip={list.duplicateTrip}
         onDeleteTrip={handleDeleteTrip}
         onApplyTrip={handleApplyTrip}
+        onEnterPackingFocus={enterPackingFocusMode}
         onClearActiveTrip={handleClearActiveTrip}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setAdminInitialTab('sync');
+          setSettingsOpen(true);
+        }}
       />
 
       <HistoryModal
         open={historyOpen}
         connected={list.cloudConnected}
         onClose={() => setHistoryOpen(false)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setAdminInitialTab('sync');
+          setSettingsOpen(true);
+        }}
         onRestore={handleRestore}
       />
 
-      {!settingsOpen && (
+      {!settingsOpen && !itemEditorOpen && !packingFocusMode && (
         <button
           type="button"
           onClick={() => {
@@ -919,10 +1212,14 @@ export default function App() {
         assignments={list.assignments}
         persons={list.persons}
         selectedCategories={selectedCategories}
-        onEdit={(item) => {
-          setPreviewState(null);
-          openEditModal(item);
-        }}
+        onEdit={
+          packingFocusMode
+            ? undefined
+            : (item) => {
+                setPreviewState(null);
+                openEditModal(item);
+              }
+        }
         onClose={() => setPreviewState(null)}
       />
     </div>

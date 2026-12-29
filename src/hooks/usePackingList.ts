@@ -307,6 +307,8 @@ export function usePackingList() {
         name: values.name.trim(),
         defaultVariantId,
         variants,
+        ...(existing.author ? { author: existing.author } : {}),
+        ...(existing.issueNumber !== undefined ? { issueNumber: existing.issueNumber } : {}),
       };
 
       const validVariantIds = new Set(variants.map((v) => v.id));
@@ -430,6 +432,7 @@ export function usePackingList() {
         skippedKeys: [...new Set(values.skippedKeys)],
         quantities: { ...values.quantities },
         ...(values.variantOverrides ? { variantOverrides: { ...values.variantOverrides } } : {}),
+        ...(values.easterEggCategoryId ? { easterEggCategoryId: values.easterEggCategoryId } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -457,6 +460,8 @@ export function usePackingList() {
           quantities: { ...values.quantities },
           updatedAt: now,
         };
+        if (values.easterEggCategoryId) next.easterEggCategoryId = values.easterEggCategoryId;
+        else delete next.easterEggCategoryId;
         if (notes) next.notes = notes;
         else delete next.notes;
         if (values.variantOverrides && Object.keys(values.variantOverrides).length > 0) {
@@ -755,6 +760,41 @@ export function usePackingList() {
     }
   }, []);
 
+  const syncNow = useCallback(async (): Promise<'pulled' | 'pushed'> => {
+    if (!isCloudConnected()) {
+      throw new Error('Najpierw połącz chmurkę GitHub.');
+    }
+    setSyncStatus('loading');
+    try {
+      const remote = await pullStateFromCloud();
+      if (remote) {
+        const nextDeleted = remote.deletedItemIds ?? [];
+        const mergedItems = catalogService.mergeCatalogWithRepo(
+          DEFAULT_ITEMS,
+          remote.items,
+          nextDeleted,
+        );
+        commit({
+          persons: remote.persons,
+          items: mergedItems,
+          deletedItemIds: nextDeleted,
+          assignments: remote.assignments,
+          ...(remote.trips !== undefined ? { trips: remote.trips } : {}),
+          cloud: false,
+        });
+        setSyncError('');
+        setSyncStatus('saved');
+        return 'pulled';
+      }
+      await pushToCloud();
+      return 'pushed';
+    } catch (e) {
+      setSyncError(errorMessage(e));
+      setSyncStatus('error');
+      throw e;
+    }
+  }, [commit, pushToCloud]);
+
   return {
     persons,
     items,
@@ -789,6 +829,7 @@ export function usePackingList() {
     applyTrip,
     replaceAllState,
     pullFromCloud,
+    syncNow,
     connectCloud,
     disconnectCloud,
     restoreRevision,

@@ -26,6 +26,10 @@ export interface CatalogItem {
   name: string;
   defaultVariantId: string;
   variants: GraphicVariant[];
+  /** Login autora na GitHubie (dla elementów dodanych przez GitHub Issue/PR) */
+  author?: string;
+  /** Numer Issue/PR na GitHubie, z którego pochodzi element */
+  issueNumber?: number;
 }
 
 /**
@@ -79,6 +83,12 @@ export interface TripPreset {
   quantities: Record<string, number>;
   /** opcjonalne nadpisania wariantu graficznego per `${personId}::${itemId}` */
   variantOverrides?: Record<string, string>;
+  /**
+   * Główna kategoria wyjazdu, dla której po spakowaniu uruchamia się
+   * jednorazowy Easter Egg (10-sekundowa mini-gra).
+   * Wartość 'none' wyłącza Easter Egg dla tego wyjazdu.
+   */
+  easterEggCategoryId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -121,4 +131,45 @@ export type SyncStatus = 'local' | 'saving' | 'saved' | 'loading' | 'error';
 export interface ConnectResult {
   ok: boolean;
   message: string;
+}
+
+export type EasterEggEngine = 'flight-collect' | 'ski-track';
+
+export type EasterEggParticleEffect =
+  | 'snow'
+  | 'sunbeams'
+  | 'bubbles'
+  | 'leaves'
+  | 'sparkles'
+  | 'hearts'
+  | 'confetti';
+
+export interface EasterEggGame {
+  id: string;
+  /** Kategoria, do której gra jest na stałe przypisana (np. 'zima', 'narty') */
+  categoryId: string;
+  name: string;
+  description: string;
+  engine: EasterEggEngine;
+  title: string;
+  message: string;
+  /** Opcjonalna ścieżka do grafiki w public/easter-eggs/... */
+  imageUrl?: string;
+  particleEffect: EasterEggParticleEffect;
+  accentColor: string;
+  fallbackEmoji: string;
+  durationSeconds?: number;
+}
+
+export interface EasterEggAssignment {
+  enabled: boolean;
+  gameId: string;
+}
+
+export interface EasterEggsConfig {
+  version: number;
+  /** Dostępne gry zdefiniowane ręcznie w repozytorium */
+  games: Record<string, EasterEggGame>;
+  /** Domyślne przypisania: klucz `${personId}::${categoryId}` */
+  assignments: Record<string, EasterEggAssignment>;
 }

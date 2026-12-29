@@ -106,3 +106,274 @@ body {
   display: none; /* Chrome, Safari, Opera */
 }
 
+/* ---------- Easter Egg Animations ---------- */
+
+@keyframes eeFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes eeFlyLeftToRight {
+  0% {
+    transform: translate(-120vw, 12vh) rotate(-8deg) scale(0.85);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  30% {
+    transform: translate(-30vw, -8vh) rotate(6deg) scale(1.05);
+  }
+  55% {
+    transform: translate(2vw, -2vh) rotate(-4deg) scale(1.12);
+  }
+  75% {
+    transform: translate(28vw, -12vh) rotate(8deg) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(120vw, -24vh) rotate(12deg) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes eeFlyRightToLeft {
+  0% {
+    transform: translate(120vw, 10vh) rotate(8deg) scale(0.85);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  35% {
+    transform: translate(28vw, -10vh) rotate(-6deg) scale(1.06);
+  }
+  60% {
+    transform: translate(-4vw, -2vh) rotate(4deg) scale(1.12);
+  }
+  80% {
+    transform: translate(-32vw, -12vh) rotate(-8deg) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-120vw, -20vh) rotate(-12deg) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes eeFlyDiagonalUp {
+  0% {
+    transform: translate(-90vw, 65vh) rotate(-14deg) scale(0.75);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(0, -4vh) rotate(0deg) scale(1.15);
+  }
+  82% {
+    transform: translate(45vw, -35vh) rotate(12deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(100vw, -75vh) rotate(18deg) scale(0.8);
+    opacity: 0;
+  }
+}
+
+@keyframes eeSwoopWave {
+  0% {
+    transform: translate(-110vw, -10vh) rotate(-10deg) scale(0.85);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  28% {
+    transform: translate(-35vw, 14vh) rotate(8deg) scale(1.05);
+  }
+  52% {
+    transform: translate(0, -10vh) rotate(-6deg) scale(1.15);
+  }
+  74% {
+    transform: translate(35vw, 10vh) rotate(6deg) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(115vw, -12vh) rotate(-10deg) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes eeBounceCenter {
+  0% {
+    transform: translate(0, 60vh) scale(0.3);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(0, -8vh) scale(1.18);
+    opacity: 1;
+  }
+  30% {
+    transform: translate(0, 2vh) scale(0.96);
+  }
+  44% {
+    transform: translate(0, -4vh) rotate(-4deg) scale(1.06);
+  }
+  60% {
+    transform: translate(0, 0) rotate(4deg) scale(1.04);
+  }
+  82% {
+    transform: translate(0, -2vh) rotate(0deg) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, -45vh) scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes eeFloatParticle {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--ee-drift, 40px), 110vh, 0) rotate(var(--ee-rot, 360deg));
+    opacity: 0;
+  }
+}
+
+@keyframes eeFloatUp {
+  0% {
+    transform: translate3d(0, 110vh, 0) scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--ee-drift, -30px), -15vh, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes eeHoverBob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(3deg);
+  }
+}
+
+@keyframes eeShimmer {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+}
+
+.ee-overlay {
+  animation: eeFadeIn 0.35s ease-out both;
+}
+
+.ee-flight-fly-left-to-right {
+  animation: eeFlyLeftToRight var(--ee-duration, 5.5s) cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+.ee-flight-fly-right-to-left {
+  animation: eeFlyRightToLeft var(--ee-duration, 5.5s) cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+.ee-flight-fly-diagonal-up {
+  animation: eeFlyDiagonalUp var(--ee-duration, 5.5s) cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.ee-flight-swoop-wave {
+  animation: eeSwoopWave var(--ee-duration, 5.5s) ease-in-out forwards;
+}
+
+.ee-flight-bounce-center {
+  animation: eeBounceCenter var(--ee-duration, 5.5s) cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.ee-hover-bob {
+  animation: eeHoverBob 1.3s ease-in-out infinite;
+}
+
+.ee-shimmer {
+  animation: eeShimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ee-flight-fly-left-to-right,
+  .ee-flight-fly-right-to-left,
+  .ee-flight-fly-diagonal-up,
+  .ee-flight-swoop-wave,
+  .ee-flight-bounce-center {
+    animation: eeFadeIn 0.4s ease-out both;
+  }
+  .ee-hover-bob,
+  .ee-shimmer {
+    animation: none;
+  }
+}
+
+/* Animacje obrazkowego samouczka przed mini-grą */
+@keyframes eeTutTap {
+  0%, 100% { transform: scale(1) translateY(0); }
+  45% { transform: scale(0.84) translateY(6px); }
+}
+@keyframes eeTutBobUp {
+  0%, 100% { transform: translateY(10px) rotate(6deg); }
+  45% { transform: translateY(-20px) rotate(-12deg); }
+}
+@keyframes eeTutRing {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+@keyframes eeTutSkiSway {
+  0%, 100% { transform: translateX(-28px) rotate(-10deg); }
+  50% { transform: translateX(28px) rotate(10deg); }
+}
+@keyframes eeTutGlowLeft {
+  0%, 48% { opacity: 1; transform: scale(1.03); }
+  52%, 100% { opacity: 0.4; transform: scale(1); }
+}
+@keyframes eeTutGlowRight {
+  0%, 48% { opacity: 0.4; transform: scale(1); }
+  52%, 100% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes eeTutPlayPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 10px 26px rgba(16, 185, 129, 0.45); }
+  50% { transform: scale(1.05); box-shadow: 0 14px 34px rgba(16, 185, 129, 0.65); }
+}
+.ee-tut-tap { animation: eeTutTap 1.8s ease-in-out infinite; }
+.ee-tut-bob-up { animation: eeTutBobUp 1.8s ease-in-out infinite; }
+.ee-tut-ring { animation: eeTutRing 1.8s ease-out infinite; }
+.ee-tut-ski { animation: eeTutSkiSway 2.2s ease-in-out infinite; }
+.ee-tut-left { animation: eeTutGlowLeft 2.2s ease-in-out infinite; }
+.ee-tut-right { animation: eeTutGlowRight 2.2s ease-in-out infinite; }
+.ee-tut-play { animation: eeTutPlayPulse 1.6s ease-in-out infinite; }
+

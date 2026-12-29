@@ -1,4 +1,5 @@
 import type { Category, Person } from '../types';
+import { IconMaximize } from './icons';
 
 interface ProgressCardProps {
   categories: Category[];
@@ -10,6 +11,8 @@ interface ProgressCardProps {
   totalCount: number;
   /** liczba tymczasowo pominiętych rzeczy (wyłączonych z pakowania) */
   skippedCount?: number;
+  packingFocusMode?: boolean;
+  onEnterPackingFocus?: () => void;
 }
 
 export function ProgressCard({
@@ -19,6 +22,8 @@ export function ProgressCard({
   packedCount,
   totalCount,
   skippedCount = 0,
+  packingFocusMode = false,
+  onEnterPackingFocus,
 }: ProgressCardProps) {
   const percentage = totalCount > 0 ? Math.round((packedCount / totalCount) * 100) : 0;
   const allDone = percentage === 100 && totalCount > 0;
@@ -67,14 +72,27 @@ export function ProgressCard({
             </p>
           </div>
         </div>
-        <div className="text-left sm:text-right shrink-0">
-          <div className="flex items-baseline sm:justify-end gap-1.5">
-            <span className="text-2xl font-black text-indigo-600">
-              {packedCount} / {totalCount}
-            </span>
-            <span className="text-xs text-slate-400 font-semibold">({percentage}%)</span>
+        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+          {!packingFocusMode && onEnterPackingFocus && (
+            <button
+              type="button"
+              onClick={onEnterPackingFocus}
+              title="Włącz pełnoekranowy tryb pakowania"
+              className="px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <IconMaximize className="w-3.5 h-3.5" />
+              <span>Tryb pakowania</span>
+            </button>
+          )}
+          <div className="text-right shrink-0">
+            <div className="flex items-baseline justify-end gap-1.5">
+              <span className="text-2xl font-black text-indigo-600">
+                {packedCount} / {totalCount}
+              </span>
+              <span className="text-xs text-slate-400 font-semibold">({percentage}%)</span>
+            </div>
+            <span className="text-[11px] text-slate-400 block font-semibold">spakowanych rzeczy</span>
           </div>
-          <span className="text-[11px] text-slate-400 block font-semibold">spakowanych rzeczy</span>
         </div>
       </div>
 

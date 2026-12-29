@@ -16,6 +16,7 @@ export interface TripPresetFormValues {
   skippedKeys: string[];
   quantities: Record<string, number>;
   variantOverrides?: Record<string, string>;
+  easterEggCategoryId?: string;
 }
 
 export function formatTripPersonsLabel(
@@ -127,6 +128,10 @@ export function normalizeTrips(raw: unknown, persons: Person[]): TripPreset[] {
       skippedKeys,
       quantities: sanitizeQuantities(obj.quantities),
       ...(variantOverrides ? { variantOverrides } : {}),
+      ...(typeof obj.easterEggCategoryId === 'string' &&
+      (obj.easterEggCategoryId === 'none' || VALID_CATEGORY_IDS.has(obj.easterEggCategoryId))
+        ? { easterEggCategoryId: obj.easterEggCategoryId }
+        : {}),
       createdAt: typeof obj.createdAt === 'string' && obj.createdAt ? obj.createdAt : now,
       updatedAt: typeof obj.updatedAt === 'string' && obj.updatedAt ? obj.updatedAt : now,
     });

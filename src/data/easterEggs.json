@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "games": {
+    "skye-zima": {
+      "id": "skye-zima",
+      "categoryId": "zima",
+      "name": "Skye — Lot zimowy",
+      "description": "10 s lotu na skrzydłach samolotowych (trzymaj palec = w górę). Zbieranie kości, łapek, gwiazdek i pierścieni turbo.",
+      "engine": "flight-collect",
+      "title": "Brawo Ania! ❄️",
+      "message": "Wszystkie zimowe rzeczy spakowane! Skye leci na zimową przygodę!",
+      "imageUrl": "/easter-eggs/ania_zima.png",
+      "particleEffect": "snow",
+      "accentColor": "#ec4899",
+      "fallbackEmoji": "✈️",
+      "durationSeconds": 10
+    },
+    "dziewczynka-narty": {
+      "id": "dziewczynka-narty",
+      "categoryId": "narty",
+      "name": "Zjazd na nartach do METY",
+      "description": "Zjazd krętą trasą między chorągiewkami slalomu do linii 🏁 META (trzymaj lewą/prawą stronę ekranu).",
+      "engine": "ski-track",
+      "title": "Super! ⛷️",
+      "message": "Sprzęt narciarski spakowany! Czas na szalony zjazd po stoku!",
+      "particleEffect": "snow",
+      "accentColor": "#9333ea",
+      "fallbackEmoji": "⛷️"
+    }
+  },
+  "assignments": {
+    "ania::zima": {
+      "enabled": true,
+      "gameId": "skye-zima"
+    },
+    "ania::narty": {
+      "enabled": true,
+      "gameId": "dziewczynka-narty"
+    }
+  }
+}

@@ -29,7 +29,10 @@ export function getSvgKey(src: string): string {
 export function svgKeyToDataUrl(svgKey: string): string {
   const raw = SVG_DRAWINGS[svgKey];
   if (!raw) return '';
-  return `data:image/svg+xml;utf8,${encodeURIComponent(raw)}`;
+  const withNs = raw.includes('xmlns=')
+    ? raw
+    : raw.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+  return `data:image/svg+xml;utf8,${encodeURIComponent(withNs)}`;
 }
 
 /* ---------- Lokalny magazyn obrazków base64 (poza głównym JSON/Gist) ---------- */
