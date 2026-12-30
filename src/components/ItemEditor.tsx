@@ -17,7 +17,7 @@ import { toRepoCustomItem } from '../infra/githubIssueExport';
 import { AI_FEATURE_ENABLED, isAiConfigured } from '../lib/ai/config';
 import { getItemImageUrl } from '../lib/imageUrl';
 import { ItemGraphic } from './ItemGraphic';
-import { IconCheck, IconClose, IconEdit, IconPlus, IconTrash } from './icons';
+import { IconCheck, IconClose, IconEdit, IconPlus, IconReset, IconTrash } from './icons';
 
 interface ItemEditorProps {
   editingItem: CatalogItem | null;
@@ -32,6 +32,7 @@ interface ItemEditorProps {
     id?: string,
     options?: { sendToGitHub?: boolean },
   ) => void;
+  onResetToRepo?: (repoItem: CatalogItem) => void;
   onDeleteLocal?: (item: CatalogItem) => void;
   onDeleteFromGitHub?: (item: CatalogItem) => void;
 }
@@ -57,6 +58,7 @@ export function ItemEditor({
   backLabel = '← Katalog',
   onCancel,
   onSubmit,
+  onResetToRepo,
   onDeleteLocal,
   onDeleteFromGitHub,
 }: ItemEditorProps) {
@@ -206,6 +208,35 @@ export function ItemEditor({
       JSON.stringify(toRepoCustomItem(repoBaseline))
     );
   }, [editingItem, repoBaseline, name, variants, defaultVariantId]);
+
+  const handleResetToRepo = () => {
+    if (!editingItem || !repoBaseline) return;
+    if (
+      !window.confirm(
+        `Przywrócić „${repoBaseline.name}” do wersji bazowej z GitHub (src/data/items.json)?\n\nLokalne zmiany nazwy i wariantów zostaną cofnięte.`,
+      )
+    ) {
+      return;
+    }
+    const nextVariants: VariantDraft[] = repoBaseline.variants.map((v) => ({
+      id: v.id,
+      label: v.label,
+      src: v.src,
+    }));
+    const defId = repoBaseline.defaultVariantId || nextVariants[0]?.id || 'default';
+    setName(repoBaseline.name);
+    setVariants(nextVariants);
+    setDefaultVariantId(defId);
+    setRelations((prev) =>
+      prev.map((rel) => ({
+        ...rel,
+        variantId: nextVariants.some((v) => v.id === rel.variantId) ? rel.variantId : defId,
+      })),
+    );
+    setMoreMenuOpen(false);
+    setSaveMenuOpen(false);
+    onResetToRepo?.(repoBaseline);
+  };
 
   const openAddVariantPicker = () => {
     setPickerMode('add');
@@ -432,13 +463,24 @@ export function ItemEditor({
               )}
 
               {editingItem && inRepo && hasUnsentChanges && (
-                <span
-                  title="Masz zmiany względem pliku src/data/items.json na GitHub"
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                  <span>Zaktualizowany (do wysyłki)</span>
-                </span>
+                <>
+                  <span
+                    title="Masz zmiany względem pliku src/data/items.json na GitHub"
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                    <span>Zaktualizowany (do wysyłki)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetToRepo}
+                    title="Cofnij lokalne zmiany i przywróć wersję z src/data/items.json na GitHub"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
+                  >
+                    <IconReset className="w-3 h-3" />
+                    <span>Resetuj</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -528,6 +570,24 @@ export function ItemEditor({
                   </div>
                 </div>
               </button>
+
+              {editingItem && inRepo && hasUnsentChanges && (
+                <button
+                  type="button"
+                  onClick={handleResetToRepo}
+                  className="w-full px-3.5 py-2 text-left hover:bg-amber-50 flex items-start gap-2.5 cursor-pointer"
+                >
+                  <IconReset className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold text-amber-800">
+                      Przywróć wersję z GitHub
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Cofnij lokalne zmiany do src/data/items.json
+                    </div>
+                  </div>
+                </button>
+              )}
 
               {editingItem && (onDeleteLocal || (inRepo && onDeleteFromGitHub)) && (
                 <div className="my-1 border-t border-slate-100" />

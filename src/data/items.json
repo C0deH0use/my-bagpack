@@ -244,7 +244,13 @@
     "variants": [
       {
         "id": "default",
+        "label": "Z szelkami dziecięce",
         "src": "/items/cieple_spodnie.jpg"
+      },
+      {
+        "id": "trekkingowe",
+        "label": "Trekkingowe czarne",
+        "src": "/items/cieple_spodnie_trekkingowe.jpg"
       }
     ]
   },
@@ -866,6 +872,11 @@
         "src": "/items/majtki_marek.jpg"
       },
       {
+        "id": "aga",
+        "label": "Damskie",
+        "src": "/items/majtki_aga.jpg"
+      },
+      {
         "id": "ania",
         "label": "Dziecięce",
         "src": "/items/majtki_ania.jpg"
@@ -978,7 +989,13 @@
     "variants": [
       {
         "id": "default",
+        "label": "Kolorowe",
         "src": "/items/okularki_plywanie.jpg"
+      },
+      {
+        "id": "marek",
+        "label": "Sportowe",
+        "src": "/items/okularki_plywanie_marek.jpg"
       }
     ]
   },
@@ -1222,7 +1239,13 @@
     "variants": [
       {
         "id": "default",
+        "label": "Żółto-turkusowy",
         "src": "/items/polar.jpg"
+      },
+      {
+        "id": "marek",
+        "label": "Zielono-grafitowy",
+        "src": "/items/polar_marek.jpg"
       }
     ]
   },
@@ -1516,7 +1539,13 @@
     "variants": [
       {
         "id": "default",
+        "label": "Jeansy dziecięce",
         "src": "/items/spodnie_dlugie.jpg"
+      },
+      {
+        "id": "dorosle",
+        "label": "Chinosy",
+        "src": "/items/spodnie_dlugie_dorosle.jpg"
       }
     ]
   },
@@ -1539,7 +1568,13 @@
     "variants": [
       {
         "id": "default",
+        "label": "Koralowe",
         "src": "/items/spodnie_krotkie.jpg"
+      },
+      {
+        "id": "marek",
+        "label": "Granatowe",
+        "src": "/items/spodnie_krotkie_marek.jpg"
       }
     ]
   },

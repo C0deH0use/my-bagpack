@@ -830,6 +830,11 @@ export default function App() {
             setEditingItem(null);
           }}
           onSubmit={handleSubmitItem}
+          onResetToRepo={(repoItem) => {
+            list.restoreLocalItem(repoItem);
+            setEditingItem(repoItem);
+            showToast(`↺ Przywrócono „${repoItem.name}” z GitHub`);
+          }}
           onDeleteLocal={handleDeleteLocalFromEditor}
           onDeleteFromGitHub={handleDeleteGitHubFromEditor}
         />

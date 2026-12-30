@@ -2544,6 +2544,42 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "packed": false
   },
   {
+    "id": "102__marek__zima",
+    "itemId": "102",
+    "personId": "marek",
+    "categoryId": "zima",
+    "variantId": "trekkingowe",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "102__marek__narty",
+    "itemId": "102",
+    "personId": "marek",
+    "categoryId": "narty",
+    "variantId": "trekkingowe",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "102__aga__zima",
+    "itemId": "102",
+    "personId": "aga",
+    "categoryId": "zima",
+    "variantId": "trekkingowe",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "102__aga__narty",
+    "itemId": "102",
+    "personId": "aga",
+    "categoryId": "narty",
+    "variantId": "trekkingowe",
+    "quantity": 1,
+    "packed": false
+  },
+  {
     "id": "czapka_daszek__ania__lato",
     "itemId": "czapka_daszek",
     "personId": "ania",
@@ -3039,6 +3075,24 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "packed": false
   },
   {
+    "id": "123__marek__basen",
+    "itemId": "123",
+    "personId": "marek",
+    "categoryId": "basen",
+    "variantId": "marek",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "123__marek__lato",
+    "itemId": "123",
+    "personId": "marek",
+    "categoryId": "lato",
+    "variantId": "marek",
+    "quantity": 1,
+    "packed": false
+  },
+  {
     "id": "okulary_sloneczne__ania__lato",
     "itemId": "okulary_sloneczne",
     "personId": "ania",
@@ -3245,6 +3299,33 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "129",
     "personId": "ania",
     "categoryId": "narty",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "129__marek__wyjazd",
+    "itemId": "129",
+    "personId": "marek",
+    "categoryId": "wyjazd",
+    "variantId": "marek",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "129__marek__zima",
+    "itemId": "129",
+    "personId": "marek",
+    "categoryId": "zima",
+    "variantId": "marek",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "129__marek__narty",
+    "itemId": "129",
+    "personId": "marek",
+    "categoryId": "narty",
+    "variantId": "marek",
     "quantity": 1,
     "packed": false
   },
@@ -3505,6 +3586,78 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "packed": false
   },
   {
+    "id": "139__marek__wyjazd",
+    "itemId": "139",
+    "personId": "marek",
+    "categoryId": "wyjazd",
+    "variantId": "dorosle",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "139__marek__zima",
+    "itemId": "139",
+    "personId": "marek",
+    "categoryId": "zima",
+    "variantId": "dorosle",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "139__marek__lato",
+    "itemId": "139",
+    "personId": "marek",
+    "categoryId": "lato",
+    "variantId": "dorosle",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "139__marek__narty",
+    "itemId": "139",
+    "personId": "marek",
+    "categoryId": "narty",
+    "variantId": "dorosle",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "139__aga__wyjazd",
+    "itemId": "139",
+    "personId": "aga",
+    "categoryId": "wyjazd",
+    "variantId": "dorosle",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "139__aga__zima",
+    "itemId": "139",
+    "personId": "aga",
+    "categoryId": "zima",
+    "variantId": "dorosle",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "139__aga__lato",
+    "itemId": "139",
+    "personId": "aga",
+    "categoryId": "lato",
+    "variantId": "dorosle",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "139__aga__narty",
+    "itemId": "139",
+    "personId": "aga",
+    "categoryId": "narty",
+    "variantId": "dorosle",
+    "quantity": 1,
+    "packed": false
+  },
+  {
     "id": "140__ania__lato",
     "itemId": "140",
     "personId": "ania",
@@ -3517,6 +3670,24 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "140",
     "personId": "ania",
     "categoryId": "wyjazd",
+    "quantity": 2,
+    "packed": false
+  },
+  {
+    "id": "140__marek__lato",
+    "itemId": "140",
+    "personId": "marek",
+    "categoryId": "lato",
+    "variantId": "marek",
+    "quantity": 3,
+    "packed": false
+  },
+  {
+    "id": "140__marek__wyjazd",
+    "itemId": "140",
+    "personId": "marek",
+    "categoryId": "wyjazd",
+    "variantId": "marek",
     "quantity": 2,
     "packed": false
   },
