@@ -1564,7 +1564,7 @@
   {
     "id": "140",
     "name": "Spodnie krótkie",
-    "defaultVariantId": "default",
+    "defaultVariantId": "granatowe",
     "variants": [
       {
         "id": "default",
@@ -1572,7 +1572,7 @@
         "src": "/items/spodnie_krotkie.jpg"
       },
       {
-        "id": "marek",
+        "id": "granatowe",
         "label": "Granatowe",
         "src": "/items/spodnie_krotkie_marek.jpg"
       },

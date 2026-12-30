@@ -3662,6 +3662,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "140",
     "personId": "ania",
     "categoryId": "lato",
+    "variantId": "default",
     "quantity": 3,
     "packed": false
   },
@@ -3670,6 +3671,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "140",
     "personId": "ania",
     "categoryId": "wyjazd",
+    "variantId": "default",
     "quantity": 2,
     "packed": false
   },
@@ -3678,7 +3680,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "140",
     "personId": "marek",
     "categoryId": "lato",
-    "variantId": "marek",
+    "variantId": "granatowe",
     "quantity": 3,
     "packed": false
   },
@@ -3687,7 +3689,7 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "140",
     "personId": "marek",
     "categoryId": "wyjazd",
-    "variantId": "marek",
+    "variantId": "granatowe",
     "quantity": 2,
     "packed": false
   },
