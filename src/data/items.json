@@ -1575,6 +1575,11 @@
         "id": "marek",
         "label": "Granatowe",
         "src": "/items/spodnie_krotkie_marek.jpg"
+      },
+      {
+        "id": "letnie",
+        "label": "Letnie",
+        "src": "/items/spodnie_krotkie_letnie.jpg"
       }
     ]
   },
