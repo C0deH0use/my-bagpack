@@ -1143,6 +1143,34 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "44",
     "personId": "marek",
     "categoryId": "rower",
+    "variantId": "kolarska",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "44__aga__rower",
+    "itemId": "44",
+    "personId": "aga",
+    "categoryId": "rower",
+    "variantId": "kolarska",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "44__ania__rower",
+    "itemId": "44",
+    "personId": "ania",
+    "categoryId": "rower",
+    "variantId": "mala",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "44__tymek__rower",
+    "itemId": "44",
+    "personId": "tymek",
+    "categoryId": "rower",
+    "variantId": "mala",
     "quantity": 1,
     "packed": false
   },

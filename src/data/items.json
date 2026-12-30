@@ -289,12 +289,18 @@
   },
   {
     "id": "44",
-    "name": "Dętki rowerowe x2",
-    "defaultVariantId": "default",
+    "name": "Dętka rowerowa",
+    "defaultVariantId": "kolarska",
     "variants": [
       {
-        "id": "default",
-        "src": "emoji:🛞"
+        "id": "kolarska",
+        "label": "Kolarska",
+        "src": "/items/detka_rowerowa_kolarska.jpg"
+      },
+      {
+        "id": "mala",
+        "label": "Mała",
+        "src": "/items/detka_rowerowa_mala.jpg"
       }
     ]
   },
