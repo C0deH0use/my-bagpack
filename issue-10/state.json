@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "mode": "update",
+  "issueNumber": 10,
+  "author": "Marek00Malik",
+  "items": [
+    {
+      "id": "140",
+      "name": "Spodnie krótkie",
+      "defaultVariantId": "marek",
+      "variants": [
+        {
+          "id": "default",
+          "label": "Koralowe",
+          "src": "/items/spodnie_krotkie.jpg"
+        },
+        {
+          "id": "marek",
+          "label": "Granatowe",
+          "src": "/items/spodnie_krotkie_marek.jpg"
+        },
+        {
+          "id": "letnie",
+          "label": "Letnie",
+          "src": "/items/spodnie_krotkie_letnie.jpg"
+        }
+      ]
+    }
+  ],
+  "previousImagesByKey": {
+    "140::default": "/items/spodnie_krotkie.jpg",
+    "140::granatowe": "/items/spodnie_krotkie_marek.jpg",
+    "140::letnie": "/items/spodnie_krotkie_letnie.jpg"
+  },
+  "pending": {}
+}
