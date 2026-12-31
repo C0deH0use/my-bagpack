@@ -1923,5 +1923,67 @@
         "src": "emoji:🧴"
       }
     ]
+  },
+  {
+    "id": "lyzwy",
+    "name": "Łyżwy",
+    "defaultVariantId": "figurowe",
+    "variants": [
+      {
+        "id": "figurowe",
+        "label": "Figurowe",
+        "src": "/items/lyzwy_figurowe.jpg"
+      },
+      {
+        "id": "hokejowe",
+        "label": "Hokejowe",
+        "src": "/items/lyzwy_hokejowe.jpg"
+      }
+    ]
+  },
+  {
+    "id": "kask_rowerowy",
+    "name": "Kask rowerowy",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Turkusowy",
+        "src": "/items/kask_rowerowy.jpg"
+      },
+      {
+        "id": "bialy",
+        "label": "Biały",
+        "src": "/items/kask_rowerowy_bialy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "kask_narciarski",
+    "name": "Kask narciarski",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "label": "Grafitowy",
+        "src": "/items/kask_narciarski.jpg"
+      },
+      {
+        "id": "fioletowy",
+        "label": "Fioletowy",
+        "src": "/items/kask_narciarski_fioletowy.jpg"
+      }
+    ]
+  },
+  {
+    "id": "gogle_narciarskie",
+    "name": "Gogle narciarskie",
+    "defaultVariantId": "default",
+    "variants": [
+      {
+        "id": "default",
+        "src": "/items/gogle_narciarskie.jpg"
+      }
+    ]
   }
 ]

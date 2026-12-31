@@ -4797,6 +4797,15 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "packed": false
   },
   {
+    "id": "jedzenie_na_podroz__marek__spacer",
+    "itemId": "jedzenie_na_podroz",
+    "personId": "marek",
+    "categoryId": "spacer",
+    "variantId": "marek",
+    "quantity": 1,
+    "packed": false
+  },
+  {
     "id": "jedzenie_na_podroz__tymek__wyjazd",
     "itemId": "jedzenie_na_podroz",
     "personId": "tymek",
@@ -4962,6 +4971,98 @@ export const DEFAULT_ASSIGNMENTS: ItemAssignment[] = [
     "itemId": "custom-1798113910237",
     "personId": "marek",
     "categoryId": "spacer",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "lyzwy__ania__zima",
+    "itemId": "lyzwy",
+    "personId": "ania",
+    "categoryId": "zima",
+    "variantId": "figurowe",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "lyzwy__aga__zima",
+    "itemId": "lyzwy",
+    "personId": "aga",
+    "categoryId": "zima",
+    "variantId": "figurowe",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "lyzwy__marek__zima",
+    "itemId": "lyzwy",
+    "personId": "marek",
+    "categoryId": "zima",
+    "variantId": "hokejowe",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "kask_rowerowy__ania__rower",
+    "itemId": "kask_rowerowy",
+    "personId": "ania",
+    "categoryId": "rower",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "kask_rowerowy__aga__rower",
+    "itemId": "kask_rowerowy",
+    "personId": "aga",
+    "categoryId": "rower",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "kask_rowerowy__marek__rower",
+    "itemId": "kask_rowerowy",
+    "personId": "marek",
+    "categoryId": "rower",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "kask_rowerowy__tymek__rower",
+    "itemId": "kask_rowerowy",
+    "personId": "tymek",
+    "categoryId": "rower",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "kask_narciarski__ania__narty",
+    "itemId": "kask_narciarski",
+    "personId": "ania",
+    "categoryId": "narty",
+    "variantId": "fioletowy",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "kask_narciarski__marek__narty",
+    "itemId": "kask_narciarski",
+    "personId": "marek",
+    "categoryId": "narty",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "gogle_narciarskie__ania__narty",
+    "itemId": "gogle_narciarskie",
+    "personId": "ania",
+    "categoryId": "narty",
+    "quantity": 1,
+    "packed": false
+  },
+  {
+    "id": "gogle_narciarskie__marek__narty",
+    "itemId": "gogle_narciarskie",
+    "personId": "marek",
+    "categoryId": "narty",
     "quantity": 1,
     "packed": false
   }

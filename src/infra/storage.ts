@@ -109,13 +109,13 @@ export function storeAssignments(assignments: ItemAssignment[]): void {
   }
 }
 
-export function loadStoredTrips(persons: Person[]): TripPreset[] {
+export function loadStoredTrips(persons: Person[], fallback: TripPreset[] = []): TripPreset[] {
   try {
     const raw = localStorage.getItem(TRIPS_STORAGE_KEY);
-    if (raw === null) return [];
+    if (raw === null) return fallback.map((t) => ({ ...t, categoryIds: [...t.categoryIds], personIds: [...t.personIds], skippedKeys: [...t.skippedKeys], quantities: { ...t.quantities } }));
     return normalizeTrips(JSON.parse(raw), persons);
   } catch {
-    return [];
+    return fallback.map((t) => ({ ...t, categoryIds: [...t.categoryIds], personIds: [...t.personIds], skippedKeys: [...t.skippedKeys], quantities: { ...t.quantities } }));
   }
 }
 

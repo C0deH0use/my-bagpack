@@ -12,6 +12,7 @@ import type {
 import { DEFAULT_ASSIGNMENTS } from '../data/defaultAssignments';
 import { DEFAULT_ITEMS, REPO_ALL_ITEM_IDS } from '../data/defaultItems';
 import { DEFAULT_PERSONS } from '../data/persons';
+import { DEFAULT_TRIPS } from '../data/defaultTrips';
 import * as assignmentService from '../domain/services/assignmentService';
 import * as catalogService from '../domain/services/catalogService';
 import * as personService from '../domain/services/personService';
@@ -67,7 +68,7 @@ export function usePackingList() {
     loadStoredAssignments(DEFAULT_ASSIGNMENTS),
   );
   const [trips, setTrips] = useState<TripPreset[]>(() =>
-    loadStoredTrips(loadStoredPersons(DEFAULT_PERSONS)),
+    loadStoredTrips(loadStoredPersons(DEFAULT_PERSONS), DEFAULT_TRIPS),
   );
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(isCloudConnected() ? 'loading' : 'local');
   const [syncError, setSyncError] = useState('');
@@ -717,12 +718,20 @@ export function usePackingList() {
     const cleanPersons = DEFAULT_PERSONS.map((p) => ({ ...p }));
     const cleanItems = DEFAULT_ITEMS.map((item) => catalogService.cloneCatalogItem(item));
     const cleanAssignments = assignmentService.cloneAssignments(DEFAULT_ASSIGNMENTS);
+    const cleanTrips = DEFAULT_TRIPS.map((t) => ({
+      ...t,
+      categoryIds: [...t.categoryIds],
+      personIds: [...t.personIds],
+      skippedKeys: [...t.skippedKeys],
+      quantities: { ...t.quantities },
+    }));
 
     commit({
       persons: cleanPersons,
       items: cleanItems,
       deletedItemIds: [],
       assignments: cleanAssignments,
+      trips: cleanTrips,
     });
 
     if (isCloudConnected()) {
@@ -733,7 +742,7 @@ export function usePackingList() {
           items: cleanItems,
           deletedItemIds: [],
           assignments: cleanAssignments,
-          trips: tripsRef.current,
+          trips: cleanTrips,
         });
         setSyncError('');
         setSyncStatus('saved');
