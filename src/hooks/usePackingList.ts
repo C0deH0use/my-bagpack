@@ -33,11 +33,14 @@ import {
   setToken,
 } from '../infra/gistClient';
 import {
+  clearDismissedDefaultTripIds,
+  dismissDefaultTripId,
   loadDeletedItemIds,
   loadStoredAssignments,
   loadStoredCatalogItems,
   loadStoredPersons,
   loadStoredTrips,
+  mergeUnseededDefaultTrips,
   storeAssignments,
   storeCatalogItems,
   storeDeletedItemIds,
@@ -504,6 +507,9 @@ export function usePackingList() {
 
   const deleteTrip = useCallback(
     (id: string): void => {
+      if (DEFAULT_TRIPS.some((t) => t.id === id)) {
+        dismissDefaultTripId(id);
+      }
       commit({ trips: tripsRef.current.filter((t) => t.id !== id) });
     },
     [commit],
@@ -583,13 +589,18 @@ export function usePackingList() {
           remote.items,
           nextDeleted,
         );
+        const remoteTrips = remote.trips ?? tripsRef.current;
+        const { trips: mergedTrips, added: addedDefaultTrips } = mergeUnseededDefaultTrips(
+          remoteTrips,
+          DEFAULT_TRIPS,
+        );
         commit({
           persons: remote.persons,
           items: mergedItems,
           deletedItemIds: nextDeleted,
           assignments: remote.assignments,
-          ...(remote.trips !== undefined ? { trips: remote.trips } : {}),
-          cloud: false,
+          ...(remote.trips !== undefined || addedDefaultTrips ? { trips: mergedTrips } : {}),
+          cloud: addedDefaultTrips,
         });
       }
       setSyncError('');
@@ -715,6 +726,7 @@ export function usePackingList() {
   );
 
   const resetToDefaults = useCallback(async (): Promise<void> => {
+    clearDismissedDefaultTripIds();
     const cleanPersons = DEFAULT_PERSONS.map((p) => ({ ...p }));
     const cleanItems = DEFAULT_ITEMS.map((item) => catalogService.cloneCatalogItem(item));
     const cleanAssignments = assignmentService.cloneAssignments(DEFAULT_ASSIGNMENTS);
@@ -783,13 +795,18 @@ export function usePackingList() {
           remote.items,
           nextDeleted,
         );
+        const remoteTrips = remote.trips ?? tripsRef.current;
+        const { trips: mergedTrips, added: addedDefaultTrips } = mergeUnseededDefaultTrips(
+          remoteTrips,
+          DEFAULT_TRIPS,
+        );
         commit({
           persons: remote.persons,
           items: mergedItems,
           deletedItemIds: nextDeleted,
           assignments: remote.assignments,
-          ...(remote.trips !== undefined ? { trips: remote.trips } : {}),
-          cloud: false,
+          ...(remote.trips !== undefined || addedDefaultTrips ? { trips: mergedTrips } : {}),
+          cloud: addedDefaultTrips,
         });
         setSyncError('');
         setSyncStatus('saved');

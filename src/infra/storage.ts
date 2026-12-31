@@ -10,6 +10,7 @@ const LEGACY_CUSTOM_ITEMS_STORAGE_KEY = 'mpc_custom_items_v2';
 const DELETED_ITEM_IDS_STORAGE_KEY = 'mpc_deleted_item_ids_v1';
 const ASSIGNMENTS_STORAGE_KEY = 'mpc_assignments_v1';
 const TRIPS_STORAGE_KEY = 'mpc_trips_v2';
+const DISMISSED_DEFAULT_TRIPS_KEY = 'mpc_dismissed_default_trips_v1';
 
 export function loadStoredPersons(fallback: Person[]): Person[] {
   try {
@@ -109,13 +110,82 @@ export function storeAssignments(assignments: ItemAssignment[]): void {
   }
 }
 
+function cloneTrip(t: TripPreset): TripPreset {
+  return {
+    ...t,
+    categoryIds: [...t.categoryIds],
+    personIds: [...t.personIds],
+    skippedKeys: [...t.skippedKeys],
+    quantities: { ...t.quantities },
+  };
+}
+
+function loadDismissedDefaultTripIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DISMISSED_DEFAULT_TRIPS_KEY);
+    if (raw === null) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function dismissDefaultTripId(id: string): void {
+  const dismissed = loadDismissedDefaultTripIds();
+  if (dismissed.has(id)) return;
+  dismissed.add(id);
+  try {
+    localStorage.setItem(DISMISSED_DEFAULT_TRIPS_KEY, JSON.stringify([...dismissed]));
+  } catch {
+    // ignorujemy w trybie prywatnym
+  }
+}
+
+export function clearDismissedDefaultTripIds(): void {
+  try {
+    localStorage.removeItem(DISMISSED_DEFAULT_TRIPS_KEY);
+  } catch {
+    // ignorujemy w trybie prywatnym
+  }
+}
+
+/**
+ * Dołącza brakujące domyślne szablony wyjazdów do istniejącej listy
+ * (np. gdy w localStorage lub Gist była już zapisana pusta tablica `[]`).
+ * Szablony usunięte przez użytkownika trafiają do `mpc_dismissed_default_trips_v1`
+ * i nie wracają ponownie.
+ */
+export function mergeUnseededDefaultTrips(
+  existing: TripPreset[],
+  defaults: TripPreset[],
+): { trips: TripPreset[]; added: boolean } {
+  if (defaults.length === 0) return { trips: existing, added: false };
+  const dismissedIds = loadDismissedDefaultTripIds();
+  const existingIds = new Set(existing.map((t) => t.id));
+  const toAdd = defaults
+    .filter((def) => !existingIds.has(def.id) && !dismissedIds.has(def.id))
+    .map(cloneTrip);
+
+  if (toAdd.length === 0) return { trips: existing, added: false };
+  return { trips: [...existing, ...toAdd], added: true };
+}
+
 export function loadStoredTrips(persons: Person[], fallback: TripPreset[] = []): TripPreset[] {
   try {
     const raw = localStorage.getItem(TRIPS_STORAGE_KEY);
-    if (raw === null) return fallback.map((t) => ({ ...t, categoryIds: [...t.categoryIds], personIds: [...t.personIds], skippedKeys: [...t.skippedKeys], quantities: { ...t.quantities } }));
-    return normalizeTrips(JSON.parse(raw), persons);
+    if (raw === null) {
+      const dismissedIds = loadDismissedDefaultTripIds();
+      return fallback.filter((def) => !dismissedIds.has(def.id)).map(cloneTrip);
+    }
+    const existing = normalizeTrips(JSON.parse(raw), persons);
+    const { trips, added } = mergeUnseededDefaultTrips(existing, fallback);
+    if (added) storeTrips(trips);
+    return trips;
   } catch {
-    return fallback.map((t) => ({ ...t, categoryIds: [...t.categoryIds], personIds: [...t.personIds], skippedKeys: [...t.skippedKeys], quantities: { ...t.quantities } }));
+    return fallback.map(cloneTrip);
   }
 }
 
