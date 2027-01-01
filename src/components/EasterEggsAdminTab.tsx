@@ -65,7 +65,8 @@ export function EasterEggsAdminTab({ persons }: EasterEggsAdminTabProps) {
           person={preview.person}
           category={preview.category}
           allowReplay={true}
-          durationSeconds={preview.game.durationSeconds ?? 10}
+          maxRestarts={3}
+          durationSeconds={preview.game.durationSeconds ?? 60}
           onClose={() => setPreview(null)}
         />
       )}
@@ -118,7 +119,11 @@ export function EasterEggsAdminTab({ persons }: EasterEggsAdminTabProps) {
                       ) : null;
                     })()}
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-slate-200 text-slate-600">
-                      {game.engine === 'ski-track' ? '⛷️ Zjazd do METY' : '✈️ Lot (zbieranie)'}
+                      {game.engine === 'ski-track'
+                        ? '⛷️ Slalom przez bramki'
+                        : game.engine === 'squirrel-run'
+                          ? '🐿️ Skakanie po konarach'
+                          : '✈️ Lot (zbieranie)'}
                     </span>
                   </div>
                 </div>

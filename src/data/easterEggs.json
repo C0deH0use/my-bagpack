@@ -5,7 +5,7 @@
       "id": "skye-zima",
       "categoryId": "zima",
       "name": "Skye — Lot zimowy",
-      "description": "10 s lotu na skrzydłach samolotowych (trzymaj palec = w górę). Zbieranie kości, łapek, gwiazdek i pierścieni turbo.",
+      "description": "60 s lotu na skrzydłach samolotowych (przesuwaj myszkę nad/pod postacią). Zbieranie kości, łapek, gwiazdek i pierścieni turbo. Do 3 restartów.",
       "engine": "flight-collect",
       "title": "Brawo Ania! ❄️",
       "message": "Wszystkie zimowe rzeczy spakowane! Skye leci na zimową przygodę!",
@@ -13,19 +13,33 @@
       "particleEffect": "snow",
       "accentColor": "#ec4899",
       "fallbackEmoji": "✈️",
-      "durationSeconds": 10
+      "durationSeconds": 60
     },
     "dziewczynka-narty": {
       "id": "dziewczynka-narty",
       "categoryId": "narty",
-      "name": "Zjazd na nartach do METY",
-      "description": "Zjazd krętą trasą między chorągiewkami slalomu do linii 🏁 META (trzymaj lewą/prawą stronę ekranu).",
+      "name": "Slalom narciarski do METY",
+      "description": "60 s slalomu przez bramki (bez zbierania gwiazdek) z utrudnieniami na trasie (choinki, kamienie, lód i coraz ostrzejsze zakręty). Steruj myszką na lewo/prawo od gracza. Do 3 restartów.",
       "engine": "ski-track",
-      "title": "Super! ⛷️",
-      "message": "Sprzęt narciarski spakowany! Czas na szalony zjazd po stoku!",
+      "title": "Super zjazd! ⛷️",
+      "message": "Sprzęt narciarski spakowany! Slalom do mety zaliczony!",
       "particleEffect": "snow",
       "accentColor": "#9333ea",
-      "fallbackEmoji": "⛷️"
+      "fallbackEmoji": "⛷️",
+      "durationSeconds": 60
+    },
+    "wiewiorka-jesien": {
+      "id": "wiewiorka-jesien",
+      "categoryId": "spacer",
+      "name": "Wiewiórka przed zimą",
+      "description": "60 s biegu jesiennym lasem. Skacz po konarach i gałęziach, zbieraj orzechy i nie spadnij na zmarzniętą ziemię, aż dotrzesz do dziupli! Do 3 restartów.",
+      "engine": "squirrel-run",
+      "title": "Brawo! Do dziupli! 🐿️",
+      "message": "Wszystkie orzechy uratowane przed zimą! Wiewiórka bezpieczna w dziupli!",
+      "particleEffect": "leaves",
+      "accentColor": "#d97706",
+      "fallbackEmoji": "🐿️",
+      "durationSeconds": 60
     }
   },
   "assignments": {
@@ -36,6 +50,10 @@
     "ania::narty": {
       "enabled": true,
       "gameId": "dziewczynka-narty"
+    },
+    "ania::spacer": {
+      "enabled": true,
+      "gameId": "wiewiorka-jesien"
     }
   }
 }

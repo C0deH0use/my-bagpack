@@ -133,7 +133,7 @@ export interface ConnectResult {
   message: string;
 }
 
-export type EasterEggEngine = 'flight-collect' | 'ski-track';
+export type EasterEggEngine = 'flight-collect' | 'ski-track' | 'squirrel-run';
 
 export type EasterEggParticleEffect =
   | 'snow'

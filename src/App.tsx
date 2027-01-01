@@ -770,7 +770,8 @@ export default function App() {
           person={activeEasterEgg.person}
           category={activeEasterEgg.category}
           allowReplay={import.meta.env.DEV}
-          durationSeconds={activeEasterEgg.game.durationSeconds ?? 10}
+          maxRestarts={3}
+          durationSeconds={activeEasterEgg.game.durationSeconds ?? 60}
           onClose={() => setActiveEasterEgg(null)}
         />
       )}
